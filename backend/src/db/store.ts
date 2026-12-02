@@ -239,8 +239,9 @@ class PersistenceStore {
         this.mongodbStatus = 'CONNECTION_ERROR';
         this.mongodbError = msg;
         logger.info('MongoDB unavailable; using persistent local repository fallback', {
-          status: 'CONNECTION_ERROR',
-        });
+  status: 'CONNECTION_ERROR',
+  error: msg,
+});
       }
     } else {
       this.mongodbStatus = 'NOT_CONFIGURED';
