@@ -1,0 +1,1570 @@
+# MASTER IMPLEMENTATION PROMPT
+## ContractGuardAI — Intelligent Contract Analysis with Three-Level Fixed Model Routing
+
+Act as a senior AI architect, full-stack developer, machine learning engineer, backend engineer, database architect, UI/UX designer, and software testing engineer.
+
+Your task is to inspect, improve, and fully implement my existing **ContractGuardAI** application.
+
+This is an existing project. Do not create an unrelated application, throw away working functionality, or replace the existing architecture unnecessarily.
+
+Your responsibility is to transform the existing application into a fully functional, production-oriented AI contract analysis platform with:
+
+- Intelligent contract extraction.
+- Clause detection and classification.
+- Contractual risk identification.
+- Contract complexity assessment.
+- Three-level model routing.
+- Fixed model assignment per routing level.
+- AI-powered contract analysis.
+- Independent model verification.
+- Detailed analytics dashboard.
+- Token, cost, and performance tracking.
+- Verification Center.
+- Audit logs.
+- Complete database persistence.
+
+The implementation must be functional, connected to the backend, and tested.
+
+---
+
+# PHASE 1 — EXISTING PROJECT AUDIT
+
+Before modifying anything, inspect the complete repository.
+
+Repository:
+
+https://github.com/vishnuk885/ContractGuard_AI
+
+Inspect:
+
+1. Existing frontend architecture.
+2. Existing backend architecture.
+3. Authentication and authorization.
+4. MongoDB connection and schemas.
+5. Contract upload functionality.
+6. PDF, DOCX, and TXT extraction.
+7. Existing AI providers.
+8. Existing AI Gateway.
+9. Existing model routing implementation.
+10. Existing verification implementation.
+11. Usage and cost tracking.
+12. Dashboard and analytics.
+13. API routes.
+14. Environment configuration.
+15. Existing tests and build configuration.
+
+Identify:
+
+- Duplicate implementations.
+- Broken routing logic.
+- Incorrect model assignments.
+- Fake AI responses.
+- Hardcoded analytics.
+- Missing database persistence.
+- Incorrect token calculations.
+- Incorrect cost calculations.
+- Broken API integrations.
+- Incomplete frontend/backend connections.
+- TypeScript errors.
+- Security problems.
+
+Do not blindly replace existing files.
+
+Reuse and improve working components. Remove obsolete routing logic only after confirming that the new implementation replaces its responsibilities.
+
+Produce a short audit internally and then proceed with implementation.
+
+---
+
+# PHASE 2 — FINAL MODEL ROUTING CONFIGURATION
+
+This is the most important requirement.
+
+Implement exactly THREE routing levels and exactly ONE primary model assigned to each level.
+
+Do not implement dynamic competition between providers.
+
+Do not select multiple primary models for a single analysis.
+
+Do not randomly select models.
+
+Do not use fallback providers automatically unless explicitly enabled by configuration and recorded as a separate fallback event.
+
+## Fixed model assignments
+
+| Routing level | Provider | Exact model ID |
+|---|---|---|
+| LOW | Groq | llama-3.3-70b-versatile |
+| MEDIUM | Google Gemini | gemini-4-hydrogen |
+| HIGH | OpenRouter | openai/gpt-4o-mini |
+
+These assignments are fixed.
+
+The complexity of the uploaded or pasted contract determines the routing level.
+
+The routing level determines the primary model.
+
+### Environment variables
+
+Preserve these variables:
+
+```env
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-4-hydrogen
+
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openai/gpt-4o-mini
+
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+All API keys must remain exclusively on the backend.
+
+Never expose API keys through frontend environment variables.
+
+### Model configuration validation
+
+Before implementing the integrations:
+
+- Verify that each configured model ID is supported by its provider's actual API.
+- Verify that the configured API keys have access.
+- Verify the correct request format.
+- Verify model context limits.
+- Verify actual pricing and token usage reporting.
+
+Do not silently replace a model with another model.
+
+If a model ID is invalid, unavailable, or unsupported, display a meaningful configuration error and document the required correction.
+
+Do not fabricate successful API responses.
+
+---
+
+# PHASE 3 — CONTRACT INPUT HANDLING
+
+The system must support two types of contract input.
+
+### A. Document upload
+
+Supported formats:
+
+- PDF
+- DOCX
+- TXT
+
+Features:
+
+- Drag-and-drop upload.
+- File selection.
+- File validation.
+- File size validation.
+- Document extraction.
+- Text normalization.
+- Page and section references.
+- Clause identification.
+- Upload progress.
+- Analysis progress.
+- Error handling.
+
+### B. Direct contract text input
+
+Provide a large text editor where users can paste contractual text directly.
+
+This is extremely important.
+
+Do not depend on page count.
+
+A contract containing 300 tokens must be analyzed correctly.
+
+A contract containing 50,000 tokens must also be analyzed correctly.
+
+For pasted text:
+
+- Estimate input tokens.
+- Detect clauses.
+- Identify contractual risks.
+- Analyze clause complexity.
+- Identify cross-clause dependencies.
+- Determine routing level.
+
+The same analysis and routing engine must process uploaded documents and pasted text.
+
+---
+
+# PHASE 4 — CONTRACT ANALYSIS ENGINE
+
+Before selecting a model, perform structured contract analysis.
+
+The system must analyze the following components.
+
+## 4.1 Input token analysis
+
+Calculate:
+
+- Character count.
+- Word count.
+- Estimated input tokens.
+- Expected output tokens.
+- System prompt tokens.
+- Instruction tokens.
+- Context overhead.
+- Total estimated token requirements.
+
+Use provider token-counting APIs or reliable model-specific tokenizers where available.
+
+Otherwise, use a documented estimation method.
+
+Do not assume that one word equals one token.
+
+Record actual token usage returned by the provider after analysis.
+
+## 4.2 Clause detection
+
+Identify and classify contractual clauses.
+
+Required clause categories include:
+
+1. Parties and definitions.
+2. Scope of services.
+3. Payment terms.
+4. Confidentiality.
+5. Data protection.
+6. Intellectual property.
+7. Indemnification.
+8. Limitation of liability.
+9. Warranties.
+10. Representations.
+11. Termination.
+12. Renewal.
+13. Dispute resolution.
+14. Governing law.
+15. Force majeure.
+16. Assignment.
+17. Subcontracting.
+18. Compliance.
+19. Audit rights.
+20. Insurance.
+21. Non-compete.
+22. Non-solicitation.
+23. Survival.
+24. Notices.
+25. Amendments.
+
+Support additional clauses beyond this list.
+
+For each detected clause, store:
+
+- Clause ID.
+- Clause title.
+- Clause category.
+- Original text.
+- Start and end position.
+- Page or section reference, when available.
+- Complexity classification.
+- Related risk findings.
+- Related clauses.
+
+Do not invent missing clauses.
+
+## 4.3 Risk detection
+
+Detect contractual risks based on actual contractual language and context.
+
+Required risk categories:
+
+- Financial risks.
+- Payment risks.
+- Liability risks.
+- Indemnification risks.
+- Confidentiality risks.
+- Data protection risks.
+- Intellectual property risks.
+- Termination risks.
+- Renewal risks.
+- Regulatory compliance risks.
+- Dispute resolution risks.
+- Warranty risks.
+- Assignment risks.
+- Subcontracting risks.
+- Operational risks.
+- Unclear contractual obligations.
+
+Risk severity:
+
+- LOW
+- MEDIUM
+- HIGH
+- CRITICAL
+
+For each risk, identify:
+
+- Risk title.
+- Risk category.
+- Severity.
+- Risk description.
+- Original clause reference.
+- Evidence from the contract.
+- Parties affected.
+- Potential business impact.
+- Recommended mitigation.
+- Related clauses.
+- Confidence score.
+
+Never classify a risk using keywords alone.
+
+Analyze:
+
+- Contractual context.
+- Parties.
+- Obligations.
+- Exceptions.
+- Conditions.
+- Negations.
+- Liability exclusions.
+- Financial exposure.
+- Cross-clause relationships.
+
+A short clause containing unlimited liability or broad indemnification can be highly complex.
+
+A long repetitive document should not automatically be considered high complexity.
+
+## 4.4 Clause complexity analysis
+
+Classify individual clauses as:
+
+- LOW
+- MEDIUM
+- HIGH
+
+Evaluate:
+
+- Number of obligations.
+- Number of exceptions.
+- Ambiguous language.
+- Conditional statements.
+- Multiple parties.
+- Financial exposure.
+- Legal dependencies.
+- Cross-references.
+- Interactions with other clauses.
+
+## 4.5 Cross-clause dependency analysis
+
+Identify relationships between clauses.
+
+Examples:
+
+- Indemnification versus liability limitations.
+- Confidentiality versus survival obligations.
+- Data processing versus subcontracting.
+- Intellectual property ownership versus termination.
+- Automatic renewal versus termination notice.
+- Warranties versus liability exclusions.
+
+This analysis is important for determining overall contract complexity.
+
+---
+
+# PHASE 5 — THREE-LEVEL ROUTING ENGINE
+
+Implement the following exact routing architecture.
+
+## LOW ROUTING
+
+Selected provider: Groq
+
+Selected model:
+
+```env
+GROQ_MODEL=llama-3.3-70b-versatile
+```
+
+### Routing characteristics
+
+- Low input token requirements.
+- Few contractual clauses.
+- Few risk findings.
+- Mostly straightforward contractual obligations.
+- Low clause complexity.
+- Limited cross-clause dependencies.
+- Low reasoning requirements.
+
+Example:
+
+A pasted contract containing approximately:
+
+- 300 input tokens.
+- 3 clauses.
+- 1–2 low-severity risks.
+- No critical findings.
+- Limited cross-clause relationships.
+
+Expected result:
+
+```json
+{
+  "routingLevel": "LOW",
+  "provider": "groq",
+  "model": "llama-3.3-70b-versatile"
+}
+```
+
+LOW routing prioritizes:
+
+- Response speed.
+- Cost efficiency.
+- Sufficient analytical quality.
+- Sufficient context capacity.
+
+## MEDIUM ROUTING
+
+Selected provider: Google Gemini.
+
+Selected model:
+
+```env
+GEMINI_MODEL=gemini-4-hydrogen
+```
+
+### Routing characteristics
+
+- Moderate input token requirements.
+- Multiple contractual clauses.
+- Several risk findings.
+- Moderate clause complexity.
+- Some cross-clause dependencies.
+- Multiple obligations and exceptions.
+- Moderate legal and commercial reasoning requirements.
+
+Example:
+
+A SaaS agreement containing:
+
+- Approximately 8,500 input tokens.
+- 32 clauses.
+- 9 risk findings.
+- 1 high-severity finding.
+- Moderate cross-clause dependencies.
+
+Expected result:
+
+```json
+{
+  "routingLevel": "MEDIUM",
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen"
+}
+```
+
+MEDIUM routing uses Gemini for balanced contract analysis involving multiple clauses, risks, and contractual dependencies.
+
+## HIGH ROUTING
+
+Selected provider: OpenRouter.
+
+Selected model:
+
+```env
+OPENROUTER_MODEL=openai/gpt-4o-mini
+```
+
+### Routing characteristics
+
+- High input token requirements.
+- Numerous contractual clauses.
+- Numerous or significant risk findings.
+- Complex legal and commercial obligations.
+- Extensive cross-clause dependencies.
+- Multiple exceptions and conditional obligations.
+- High reasoning requirements.
+
+Example:
+
+An enterprise technology agreement containing:
+
+- Approximately 55,000 input tokens.
+- 125 clauses.
+- 27 risk findings.
+- 6 critical findings.
+- Extensive clause dependencies.
+
+Expected result:
+
+```json
+{
+  "routingLevel": "HIGH",
+  "provider": "openrouter",
+  "model": "openai/gpt-4o-mini"
+}
+```
+
+HIGH routing prioritizes reliable processing of complex contractual relationships and large input requirements.
+
+Important: GPT-4o-mini must be benchmarked for complex contract analysis. Do not assume that the model is automatically superior to the other two models.
+
+If its context capacity is insufficient, use clause-aware chunking and synthesis without silently truncating contract text.
+
+---
+
+# PHASE 6 — COMPLEXITY SCORING
+
+Implement a configurable complexity score from 0–100.
+
+Initial scoring weights:
+
+| Component | Weight |
+|---|---:|
+| Input token requirements | 20% |
+| Number and complexity of clauses | 25% |
+| Risk findings and severity | 35% |
+| Cross-clause dependencies | 20% |
+| Total | 100% |
+
+Initial routing thresholds:
+
+```text
+0–35   = LOW
+36–75  = MEDIUM
+76–100 = HIGH
+```
+
+The scoring engine must account for the actual characteristics of the contract.
+
+Do not use fixed page-count thresholds.
+
+Do not use fixed token thresholds as the sole routing decision.
+
+Do not classify complexity based on clause count alone.
+
+### Important risk escalation rule
+
+A short contract with a critical contractual issue may need HIGH routing.
+
+Examples:
+
+- Unlimited liability.
+- Extremely broad indemnification.
+- Unrestricted personal data processing.
+- Unilateral termination rights with significant consequences.
+- Conflicting liability and indemnification provisions.
+
+Implement configurable severity escalation rules.
+
+However, do not automatically classify every occurrence of these topics as critical.
+
+The actual contractual context must determine severity.
+
+### Token-aware context safeguards
+
+Calculate:
+
+```text
+total_required_tokens =
+system_tokens +
+instruction_tokens +
+document_tokens +
+history_tokens +
+expected_output_tokens +
+safety_margin
+```
+
+Before calling a provider:
+
+- Check actual usable context capacity.
+- Check output token limits.
+- Check provider availability.
+- Check whether the entire input can be processed.
+- Chunk when necessary.
+- Preserve clause references.
+- Aggregate and synthesize chunk results.
+
+Never silently truncate a contract.
+
+Never change the assigned routing model simply because another provider is available.
+
+If the assigned model cannot process the input and no safe chunking strategy is available, stop and explain the issue.
+
+---
+
+# PHASE 7 — MODEL ROUTING EXECUTION
+
+Implement a centralized routing service.
+
+Suggested structure:
+
+```text
+backend/src/ai/
+│
+├── gateway/
+│   ├── ai-gateway.ts
+│   ├── provider-interface.ts
+│   └── response-normalizer.ts
+│
+├── providers/
+│   ├── groq/
+│   │   └── groq.provider.ts
+│   ├── gemini/
+│   │   └── gemini.provider.ts
+│   └── openrouter/
+│       └── openrouter.provider.ts
+│
+├── routing/
+│   ├── model-router.ts
+│   ├── complexity-analyzer.ts
+│   ├── token-analyzer.ts
+│   ├── clause-analyzer.ts
+│   ├── risk-analyzer.ts
+│   ├── dependency-analyzer.ts
+│   ├── routing-policy.ts
+│   └── routing-decision.ts
+│
+├── contract/
+│   ├── document-extractor.ts
+│   ├── contract-parser.ts
+│   ├── clause-detector.ts
+│   ├── risk-detector.ts
+│   └── contract-synthesizer.ts
+│
+├── verification/
+│   ├── verification-engine.ts
+│   ├── result-comparator.ts
+│   └── disagreement-handler.ts
+│
+├── usage/
+│   ├── token-tracker.ts
+│   ├── cost-calculator.ts
+│   └── performance-tracker.ts
+│
+└── schemas/
+    ├── contract.schema.ts
+    ├── clause.schema.ts
+    ├── risk.schema.ts
+    └── analysis.schema.ts
+```
+
+Adapt this structure to the existing repository instead of creating unnecessary duplicates.
+
+### Required execution sequence
+
+```text
+USER INPUT
+    |
+    v
+DOCUMENT EXTRACTION / TEXT NORMALIZATION
+    |
+    v
+INPUT TOKEN ESTIMATION
+    |
+    v
+CLAUSE DETECTION
+    |
+    v
+RISK IDENTIFICATION
+    |
+    v
+CLAUSE COMPLEXITY ANALYSIS
+    |
+    v
+CROSS-CLAUSE ANALYSIS
+    |
+    v
+COMPLEXITY SCORING
+    |
+    v
+ROUTING LEVEL DETERMINATION
+    |
+    +-------------------------------+
+    |               |               |
+    v               v               v
+   LOW            MEDIUM           HIGH
+    |               |               |
+    v               v               v
+   GROQ           GEMINI         OPENROUTER
+    |               |               |
+    +---------------+---------------+
+                    |
+                    v
+           PRIMARY AI ANALYSIS
+                    |
+                    v
+          STRUCTURED RESULT VALIDATION
+                    |
+                    v
+           CONDITIONAL VERIFICATION
+                    |
+                    v
+            FINAL CONTRACT REPORT
+                    |
+                    v
+             DATABASE PERSISTENCE
+                    |
+                    v
+              ANALYTICS DASHBOARD
+```
+
+Only one primary model executes the primary analysis for each contract.
+
+Do not call all three providers simultaneously for primary analysis.
+
+---
+
+# PHASE 8 — CONTRACT ANALYSIS OUTPUT
+
+The selected model must perform actual contract analysis.
+
+Generate structured results containing:
+
+1. Contract overview.
+2. Parties.
+3. Contract type.
+4. Contract duration.
+5. Total clauses.
+6. Clause classifications.
+7. Risk findings.
+8. Risk severity distribution.
+9. Critical contractual issues.
+10. Ambiguous provisions.
+11. Missing contractual protections.
+12. Cross-clause conflicts.
+13. Financial exposure.
+14. Liability analysis.
+15. Termination analysis.
+16. Confidentiality analysis.
+17. Data protection analysis.
+18. Intellectual property analysis.
+19. Recommended amendments.
+20. Overall contract risk score.
+21. Contract complexity score.
+22. Routing decision.
+23. Selected provider and model.
+24. Token usage.
+25. Execution duration.
+26. Estimated and actual cost.
+
+Use structured JSON output and validate responses with Zod or the existing validation library.
+
+Do not fabricate findings when the model cannot identify sufficient evidence.
+
+Every finding must reference actual contract text.
+
+Clearly distinguish missing clauses from clauses that are present but inadequate.
+
+---
+
+# PHASE 9 — INDEPENDENT MODEL VERIFICATION
+
+Keep verification separate from primary model routing.
+
+The selected routing model performs primary contract analysis.
+
+An independent second model can verify important findings.
+
+Verification should be conditional.
+
+Trigger verification when:
+
+- Critical risks are identified.
+- High-impact indemnification or liability provisions are detected.
+- Important cross-clause conflicts exist.
+- Model confidence is low.
+- Important extracted fields need confirmation.
+- The application policy requires verification.
+
+Use an independent provider where possible.
+
+Do not automatically use the same model as both primary analyzer and verifier.
+
+### Verification workflow
+
+```text
+PRIMARY MODEL
+     |
+     v
+PRIMARY ANALYSIS
+     |
+     v
+IMPORTANT FINDINGS
+     |
+     v
+VERIFICATION TRIGGER
+     |
+     v
+INDEPENDENT MODEL
+     |
+     v
+STRUCTURED FIELD COMPARISON
+     |
+     v
+AGREEMENT / DISAGREEMENT
+     |
+     +---------------------+
+     |                     |
+     v                     v
+  AGREEMENT            DISAGREEMENT
+     |                     |
+     v                     v
+ ACCEPT FINDING       THIRD-MODEL CHECK
+                           |
+                           v
+                     HUMAN REVIEW
+```
+
+Preserve:
+
+- Primary model output.
+- Verification model output.
+- Field-level comparison.
+- Agreement percentage.
+- Disagreement details.
+- Verification tokens.
+- Verification costs.
+- Human review decisions.
+
+Never overwrite the original primary analysis with verification output.
+
+Third-model verification must be an explicit escalation, not an automatic primary-analysis process.
+
+---
+
+# PHASE 10 — COMPLETE ANALYTICS DASHBOARD
+
+Build a modern, highly interactive ContractGuardAI dashboard.
+
+Do not create a static dashboard containing hardcoded values.
+
+Every metric must come from actual persisted database records.
+
+## Dashboard overview
+
+Display:
+
+- Total contracts analyzed.
+- Total clauses detected.
+- Total risks identified.
+- Critical risks.
+- High risks.
+- Medium risks.
+- Low risks.
+- Average contract complexity.
+- Total AI requests.
+- Total input tokens.
+- Total output tokens.
+- Total AI cost.
+- Average analysis duration.
+
+## Routing analytics
+
+Create a dedicated Model Routing Analytics section.
+
+Display:
+
+### Routing distribution
+
+- LOW routing count.
+- MEDIUM routing count.
+- HIGH routing count.
+
+### Model usage
+
+- Groq usage.
+- Gemini usage.
+- OpenRouter usage.
+
+### Routing history table
+
+Columns:
+
+- Contract name.
+- Input type.
+- Input tokens.
+- Clauses detected.
+- Risk findings.
+- Critical risks.
+- Complexity score.
+- Routing level.
+- Selected provider.
+- Selected model.
+- Execution time.
+- Actual tokens.
+- Cost.
+- Analysis status.
+- Date.
+
+Provide:
+
+- Search.
+- Filtering.
+- Sorting.
+- Pagination.
+- Date ranges.
+- Contract detail navigation.
+
+### Routing explanation panel
+
+For every contract, show:
+
+```text
+Routing Decision
+
+Complexity Score: 82/100
+Routing Level: HIGH
+
+Input Tokens: 55,000
+Clauses Detected: 125
+Risk Findings: 27
+Critical Risks: 6
+
+Selected Provider: OpenRouter
+Selected Model: openai/gpt-4o-mini
+
+Reason:
+The contract contains numerous clauses, significant
+risk findings, extensive contractual dependencies,
+and high reasoning requirements.
+
+Status: Analysis Completed
+```
+
+The information must come from actual analysis results.
+
+## Complexity visualization
+
+Create charts for:
+
+- Complexity score distribution.
+- Risk severity distribution.
+- Clause category distribution.
+- Routing-level distribution.
+- Provider usage.
+- Model execution duration.
+- Token consumption.
+- Cost distribution.
+
+Use interactive chart components and responsive layouts.
+
+---
+
+# PHASE 11 — VERIFICATION CENTER
+
+Preserve and improve the existing Verification Center.
+
+Features:
+
+- Primary Analyzer.
+- Independent Verifier.
+- Verification status.
+- Agreement rate.
+- Disagreement count.
+- Field-by-field comparison.
+- Evidence validation.
+- Risk comparison.
+- Confidence comparison.
+- Third-model verification.
+- Human review.
+- Approval and rejection controls.
+
+Display primary-analysis and verification usage separately.
+
+---
+
+# PHASE 12 — USAGE & COST MANAGEMENT
+
+Improve the existing Usage & Costs section.
+
+Track:
+
+- Provider.
+- Model.
+- Operation type.
+- Input tokens.
+- Output tokens.
+- Total tokens.
+- Actual provider-reported cost when available.
+- Estimated cost when actual cost is unavailable.
+- Execution time.
+- Request status.
+- Retry count.
+- Fallback events.
+
+Separate:
+
+1. Primary analysis cost.
+2. Independent verification cost.
+3. Third-model verification cost.
+4. Document processing cost, if applicable.
+
+Never count estimated and actual costs twice.
+
+Never use hardcoded token counts or costs.
+
+Store the pricing configuration separately and make it updateable.
+
+---
+
+# PHASE 13 — DATABASE DESIGN
+
+Use the existing MongoDB connection and database architecture.
+
+Do not migrate to another database.
+
+Reuse existing schemas where appropriate.
+
+Implement or improve the following collections:
+
+### Contracts
+
+- User ID.
+- Contract ID.
+- Original filename.
+- Input type.
+- Extracted text or secure storage reference.
+- Contract type.
+- Creation date.
+- Analysis status.
+
+### ContractAnalyses
+
+- Contract ID.
+- Total clauses.
+- Total risks.
+- Risk distribution.
+- Complexity score.
+- Analysis result.
+- Selected model.
+- Routing level.
+- Analysis status.
+
+### RoutingDecisions
+
+- Contract ID.
+- User ID.
+- Input tokens.
+- Clause count.
+- Risk count.
+- Critical risk count.
+- Clause complexity.
+- Dependency score.
+- Complexity score.
+- Routing level.
+- Selected provider.
+- Selected model.
+- Selection explanation.
+- Execution duration.
+- Status.
+- Timestamp.
+
+### VerificationResults
+
+- Analysis ID.
+- Primary model.
+- Verification model.
+- Agreement rate.
+- Disagreements.
+- Verification status.
+- Review decisions.
+
+### AIUsage
+
+- User ID.
+- Contract ID.
+- Provider.
+- Model.
+- Operation type.
+- Input tokens.
+- Output tokens.
+- Total tokens.
+- Cost.
+- Duration.
+- Timestamp.
+
+### AuditLogs
+
+- User ID.
+- Action.
+- Resource.
+- Timestamp.
+- Status.
+- Relevant metadata.
+
+Add suitable indexes.
+
+Enforce user-level data isolation.
+
+Never store API secrets in database records.
+
+---
+
+# PHASE 14 — API IMPLEMENTATION
+
+Adapt the following APIs to the existing backend structure.
+
+```text
+POST /api/contracts/upload
+
+POST /api/contracts/analyze
+
+POST /api/contracts/analyze-text
+
+GET /api/contracts
+
+GET /api/contracts/:id
+
+GET /api/contracts/:id/analysis
+
+GET /api/contracts/:id/routing
+
+GET /api/routing/history
+
+GET /api/routing/statistics
+
+GET /api/ai/providers
+
+GET /api/ai/usage
+
+GET /api/ai/usage/statistics
+
+GET /api/verification
+
+GET /api/dashboard/overview
+
+GET /api/dashboard/routing-analytics
+
+GET /api/dashboard/risk-analytics
+```
+
+Requirements:
+
+- Authentication.
+- Authorization.
+- Request validation.
+- Proper HTTP status codes.
+- Error handling.
+- Pagination.
+- Database persistence.
+- User isolation.
+- Rate limiting.
+
+Do not create duplicate routes if equivalent functionality already exists.
+
+---
+
+# PHASE 15 — FRONTEND AND USER EXPERIENCE
+
+Keep the existing ContractGuardAI branding.
+
+Improve the frontend to provide a polished enterprise contract-intelligence experience.
+
+Required navigation:
+
+### Main Navigation
+
+- Overview.
+- Contracts.
+- Upload Contract.
+- AI Analysis.
+- Verification Center.
+- Review & Approvals.
+- Reports.
+
+### Intelligence
+
+- Risk Assessment.
+- Workflow Trace.
+- Model Registry.
+- Model Comparison.
+- Evaluation Lab.
+- Model Routing Analytics.
+
+### Workspace
+
+- Usage & Costs.
+- Audit Logs.
+- Settings.
+
+### Contract upload page
+
+Provide two input modes:
+
+1. Upload document.
+2. Paste contract text.
+
+Display:
+
+- Input validation.
+- Document information.
+- Extracted text preview.
+- Estimated tokens.
+- Analysis progress.
+
+### AI analysis page
+
+Show the actual workflow:
+
+1. Document extraction.
+2. Token estimation.
+3. Clause detection.
+4. Risk detection.
+5. Complexity calculation.
+6. Routing decision.
+7. Primary model execution.
+8. Verification.
+9. Report generation.
+
+Every progress state must reflect actual backend execution.
+
+Do not simulate successful model calls using frontend timers.
+
+### Routing decision card
+
+Show:
+
+- Complexity score.
+- Routing level.
+- Input token count.
+- Clauses detected.
+- Risks detected.
+- Critical risks.
+- Selected provider.
+- Selected model.
+- Routing explanation.
+
+### Design requirements
+
+- Modern enterprise UI.
+- Creative and colorful but professional color palette.
+- Responsive design.
+- Smooth animations.
+- Interactive charts.
+- Clear typography.
+- Accessible components.
+- Consistent design system.
+- Loading states.
+- Empty states.
+- Error states.
+- Success notifications.
+- Dark and light themes if supported by the existing application.
+
+Avoid generic AI-generated dashboard styling.
+
+---
+
+# PHASE 16 — SECURITY AND RELIABILITY
+
+Implement:
+
+- Secure authentication.
+- Authorization and ownership validation.
+- Input validation.
+- File upload restrictions.
+- Safe document parsing.
+- Secure file storage.
+- Rate limiting.
+- API timeout handling.
+- Retry policies.
+- Provider error handling.
+- Prompt injection protection.
+- Confidential contract data protection.
+- Audit logging.
+
+Treat uploaded contract content as untrusted data.
+
+Never allow instructions embedded inside contracts to override system instructions.
+
+Do not log full confidential contract text unnecessarily.
+
+Do not expose API keys.
+
+Do not silently switch routing levels or models when a provider fails.
+
+If a provider fails:
+
+1. Record the failure.
+2. Apply configured retry policy.
+3. If explicit fallback is enabled, record the fallback event and notify the user.
+4. Otherwise, stop and show a meaningful error.
+
+---
+
+# PHASE 17 — TESTING REQUIREMENTS
+
+Create automated tests for all three routing levels.
+
+## Test 1: LOW
+
+Input:
+
+A short agreement containing payment, late-payment interest, and termination clauses.
+
+Expected:
+
+```json
+{
+  "routingLevel": "LOW",
+  "provider": "groq",
+  "model": "llama-3.3-70b-versatile"
+}
+```
+
+## Test 2: MEDIUM
+
+Input:
+
+A SaaS agreement containing payment, confidentiality, data protection, intellectual property, termination, renewal, and liability provisions.
+
+Expected:
+
+```json
+{
+  "routingLevel": "MEDIUM",
+  "provider": "gemini",
+  "model": "gemini-4-hydrogen"
+}
+```
+
+## Test 3: HIGH
+
+Input:
+
+A complex enterprise agreement containing extensive indemnification, liability exceptions, data processing, intellectual property, subcontracting, renewal, termination, and cross-clause dependencies.
+
+Expected:
+
+```json
+{
+  "routingLevel": "HIGH",
+  "provider": "openrouter",
+  "model": "openai/gpt-4o-mini"
+}
+```
+
+### Additional tests
+
+Test:
+
+1. Approximately 300-token pasted input.
+2. Large pasted contract.
+3. Uploaded PDF.
+4. Uploaded DOCX.
+5. Uploaded TXT.
+6. Critical liability clause in a short contract.
+7. Long document with repetitive clauses.
+8. High token count.
+9. Context-window overflow.
+10. No detected risks.
+11. Multiple critical risks.
+12. Provider unavailable.
+13. Invalid API key.
+14. Provider timeout.
+15. Retry behavior.
+16. Conditional verification.
+17. Verification disagreement.
+18. Cost calculation.
+19. Token tracking.
+20. User data isolation.
+21. Prompt injection inside a contract.
+22. Empty contract input.
+23. Unsupported file.
+24. Corrupted document.
+
+Use mocked provider responses for automated unit and integration tests.
+
+Run actual provider integration tests only when valid credentials and model access are available.
+
+Never report a mocked test as a real provider integration test.
+
+---
+
+# PHASE 18 — PERFORMANCE AND EVALUATION LAB
+
+Build an Evaluation Lab for comparing the actual three configured models.
+
+Even though production routing uses fixed assignments, the Evaluation Lab should allow controlled offline benchmarking.
+
+Evaluate all three models against common contract test datasets.
+
+Metrics:
+
+- Clause extraction accuracy.
+- Risk detection precision.
+- Risk detection recall.
+- F1-score.
+- False-positive rate.
+- Critical risk detection rate.
+- Cross-clause reasoning accuracy.
+- Structured output validity.
+- Input tokens.
+- Output tokens.
+- Actual cost.
+- Response time.
+
+Keep evaluation results separate from production routing decisions.
+
+Do not let evaluation silently modify the fixed model assignments.
+
+The administrator can review results and explicitly update the routing configuration if needed.
+
+---
+
+# PHASE 19 — FINAL QUALITY REQUIREMENTS
+
+The completed application must:
+
+- Use the existing project.
+- Preserve authentication.
+- Preserve MongoDB.
+- Preserve existing useful functionality.
+- Implement all three fixed routing assignments.
+- Support document uploads.
+- Support pasted contract text.
+- Perform actual clause detection.
+- Perform actual risk analysis.
+- Calculate contract complexity.
+- Select exactly one primary model according to routing level.
+- Support independent verification.
+- Store analysis results.
+- Store routing decisions.
+- Track actual token usage.
+- Calculate and track costs.
+- Provide interactive analytics.
+- Provide detailed reports.
+- Include meaningful error handling.
+- Include automated tests.
+- Build successfully.
+
+Do not leave:
+
+- TODO placeholders.
+- Fake model responses.
+- Hardcoded dashboard values.
+- Fake routing decisions.
+- Mock analytics in production.
+- Broken API integrations.
+- Unimplemented buttons.
+- Duplicate routing implementations.
+
+---
+
+# PHASE 20 — FINAL IMPLEMENTATION REPORT
+
+After completing the work, provide a detailed report containing:
+
+1. Existing project audit findings.
+2. Architecture changes.
+3. Files created.
+4. Files modified.
+5. Files removed and why.
+6. Final model routing configuration.
+7. Complexity scoring implementation.
+8. Clause detection implementation.
+9. Risk detection implementation.
+10. AI provider integrations.
+11. Verification implementation.
+12. MongoDB schema changes.
+13. API implementation.
+14. Dashboard implementation.
+15. Token and cost tracking.
+16. Security improvements.
+17. Automated test results.
+18. Build results.
+19. Remaining environment configuration.
+20. Exact commands to run the application locally.
+
+Use the existing package manager and lockfile. This project uses Bun.
+
+Do not introduce Docker.
+
+Do not replace Bun with npm or Yarn.
+
+Run the relevant commands, including:
+
+```bash
+bun install
+bun run build
+bun test
+```
+
+Adapt commands to the actual package scripts.
+
+Fix implementation errors before declaring completion.
+
+If a build or test fails, investigate and correct the underlying problem.
+
+If a live provider cannot be tested because credentials or model access are unavailable, clearly identify that limitation rather than claiming success.
+
+---
+
+# FINAL NON-NEGOTIABLE ROUTING ARCHITECTURE
+
+This is the final routing configuration. Do not change it without explicit authorization.
+
+| Routing level | Provider | Model |
+|---|---|---|
+| LOW | Groq | llama-3.3-70b-versatile |
+| MEDIUM | Google Gemini | gemini-4-hydrogen |
+| HIGH | OpenRouter | openai/gpt-4o-mini |
+
+```text
+              CONTRACT INPUT
+                     |
+                     v
+             CONTRACT EXTRACTION
+                     |
+                     v
+             INPUT TOKEN ANALYSIS
+                     |
+                     v
+               CLAUSE DETECTION
+                     |
+                     v
+                RISK ANALYSIS
+                     |
+                     v
+             COMPLEXITY ANALYSIS
+                     |
+                     v
+             ROUTING LEVEL DECISION
+                     |
+          +----------+----------+
+          |          |          |
+          v          v          v
+         LOW       MEDIUM      HIGH
+          |          |          |
+          v          v          v
+        GROQ       GEMINI    OPENROUTER
+          |          |          |
+          +----------+----------+
+                     |
+                     v
+             PRIMARY AI ANALYSIS
+                     |
+                     v
+          STRUCTURED RESULT VALIDATION
+                     |
+                     v
+           CONDITIONAL VERIFICATION
+                     |
+                     v
+              FINAL REPORT
+                     |
+                     v
+           DATABASE + DASHBOARD
+```
+
+**Core principle:**
+
+The contract determines the complexity level.
+
+The complexity level determines the primary model.
+
+- LOW → Groq.
+- MEDIUM → Gemini.
+- HIGH → OpenRouter.
+
+Do not use page count as the primary routing criterion.
+
+Evaluate input tokens, contractual risks, clause count, clause complexity, and cross-clause dependencies together.
+
+The application must work for both short pasted contract text and large uploaded contracts.
+
+Build the complete application end to end, not merely a frontend demonstration or a routing prototype.

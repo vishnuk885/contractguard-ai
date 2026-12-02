@@ -1,0 +1,99 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --cg-canvas: #F5F7FC;
+  --cg-surface: #FFFFFF;
+  --cg-surface-subtle: #EDF1FA;
+  --cg-navy: #0B1230;
+  --cg-primary: #246BFD;
+  --cg-primary-hover: #1A58E0;
+  --cg-cyan: #19D5E8;
+  --cg-teal: #13C7A5;
+  --cg-violet: #7957FF;
+  --cg-orange: #FF9F43;
+  --cg-ink: #0B1230;
+  --cg-muted: #5A6786;
+  --cg-border: #E2E8F4;
+
+  --cg-risk-critical: #E5484D;
+  --cg-risk-high: #F97316;
+  --cg-risk-medium: #F5B942;
+  --cg-risk-low: #13A878;
+  --cg-risk-info: #3B82F6;
+}
+
+.dark {
+  --cg-canvas: #070B1E;
+  --cg-surface: #0F1738;
+  --cg-surface-subtle: #15204B;
+  --cg-navy: #0B1230;
+  --cg-primary: #3B82F6;
+  --cg-primary-hover: #246BFD;
+  --cg-cyan: #22D3EE;
+  --cg-teal: #2DD4BF;
+  --cg-violet: #9B7DFF;
+  --cg-orange: #FFB060;
+  --cg-ink: #F1F5FD;
+  --cg-muted: #96A7CC;
+  --cg-border: #1E2A4A;
+
+  --cg-risk-critical: #F87171;
+  --cg-risk-high: #FB923C;
+  --cg-risk-medium: #FBBF24;
+  --cg-risk-low: #34D399;
+  --cg-risk-info: #60A5FA;
+}
+
+@layer base {
+  html {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--cg-canvas);
+    color: var(--cg-ink);
+    transition: background-color 200ms ease, color 200ms ease;
+  }
+
+  h1, h2, h3, h4, .font-display, .font-editorial {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.cg-gradient-primary {
+  background-image: linear-gradient(135deg, #246BFD 0%, #19D5E8 100%);
+}
+
+.cg-gradient-ai {
+  background-image: linear-gradient(135deg, #7957FF 0%, #246BFD 100%);
+}
+
+.cg-gradient-success {
+  background-image: linear-gradient(135deg, #13C7A5 0%, #19D5E8 100%);
+}
+
+.cg-gradient-warm {
+  background-image: linear-gradient(135deg, #FF9F43 0%, #F5B942 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

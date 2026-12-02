@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-server
+uploads
+.data
+.env
+.env.local
+*.log
+coverage

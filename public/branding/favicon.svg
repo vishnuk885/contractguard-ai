@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="ContractGuardAI icon">
+  <defs>
+    <linearGradient id="cg-favicon-shield" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#246BFD" />
+      <stop offset="55%" stop-color="#19D5E8" />
+      <stop offset="100%" stop-color="#13C7A5" />
+    </linearGradient>
+    <linearGradient id="cg-favicon-accent" x1="16" y1="10" x2="52" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7957FF" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#246BFD" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <path d="M32 4.5L10.5 13.4C9.5 13.8 8.8 14.8 8.8 15.9V31.5C8.8 45.2 18.6 56.2 32 59.5C45.4 56.2 55.2 45.2 55.2 31.5V15.9C55.2 14.8 54.5 13.8 53.5 13.4L32 4.5Z" fill="url(#cg-favicon-shield)" />
+  <path d="M32 4.5L10.5 13.4C9.5 13.8 8.8 14.8 8.8 15.9V31.5C8.8 45.2 18.6 56.2 32 59.5V4.5Z" fill="url(#cg-favicon-accent)" />
+  <path d="M22.5 18.5C21.4 18.5 20.5 19.4 20.5 20.5V41.5C20.5 42.6 21.4 43.5 22.5 43.5H39.5C40.6 43.5 41.5 42.6 41.5 41.5V25.2L34.8 18.5H22.5Z" fill="#FFFFFF" fill-opacity="0.96" />
+  <path d="M34.8 18.5V23.7C34.8 24.5 35.5 25.2 36.3 25.2H41.5L34.8 18.5Z" fill="#DCE8FF" />
+  <rect x="24.5" y="25.5" width="8.5" height="2.4" rx="1.2" fill="#246BFD" fill-opacity="0.35" />
+  <rect x="24.5" y="30" width="12.5" height="2.4" rx="1.2" fill="#246BFD" fill-opacity="0.25" />
+  <circle cx="42" cy="42" r="10.5" fill="#0B1230" stroke="#FFFFFF" stroke-width="2" />
+  <path d="M37.4 42.1L40.4 45.1L46.8 38.7" stroke="#13C7A5" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

@@ -1,0 +1,12 @@
+{
+  "name": "@contractguardai/backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/standalone.ts",
+    "start": "tsx src/standalone.ts",
+    "seed": "tsx src/seed.ts",
+    "lint": "tsc --noEmit"
+  }
+}

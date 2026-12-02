@@ -1,11 +1,27 @@
-<div align="center">
+# ContractGuardAI
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Multi-Model AI Contract Analysis, Risk Detection and Verification Platform.
 
-  <h1>Built with AI Studio</h2>
+## Project Structure
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- `frontend/` — React 19 + Vite + TypeScript + Tailwind CSS v4 SPA (`frontend/src/`)
+- `backend/` — Node.js + Express + TypeScript API, AI Gateway, Multi-Stage Orchestration, Multi-Model Verification, and Mongoose/Repository layer (`backend/src/`)
+- `shared/` — Shared TypeScript contracts, Zod schemas, enums, and constants
+- `database/` — Database design documentation and snapshot scripts
+- `docs/` — System architecture, AI orchestration, verification, and deployment guides
+- `tests/` — Automated backend, frontend, and architecture integration test suites
+- `scripts/` — Setup, environment verification, seeding, cleanup, and backup scripts
+- `.github/workflows/` — CI verification workflow
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Commands
 
-</div>
+```bash
+npm install
+npm run dev
+npm run dev:frontend
+npm run dev:backend
+npm run build
+npm run lint
+npm test
+npm run seed
+```
