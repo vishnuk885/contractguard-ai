@@ -77,7 +77,7 @@ export class GeminiProvider implements ProviderAdapter {
       httpOptions: {
         timeout: timeoutMs ?? env.AI_TIMEOUT_MS,
         headers: {
-          'User-Agent': 'aistudio-build',
+          'User-Agent': 'contractguard-build',
         },
       },
     });

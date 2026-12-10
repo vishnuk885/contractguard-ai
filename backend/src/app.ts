@@ -49,7 +49,7 @@ export function createExpressApp() {
     helmet({
       contentSecurityPolicy: false,
       crossOriginEmbedderPolicy: false,
-      frameguard: false, // Allows preview inside AI Studio iframe
+      frameguard: false, // Allows preview inside iframe
     })
   );
 

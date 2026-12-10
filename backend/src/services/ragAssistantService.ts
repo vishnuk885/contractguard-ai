@@ -71,7 +71,7 @@ export async function generateEmbeddingVector(text: string): Promise<{
     try {
       const ai = new GoogleGenAI({
         apiKey,
-        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+        httpOptions: { headers: { 'User-Agent': 'contractguard-build' } },
       });
       const res = await ai.models.embedContent({
         model: EMBEDDING_MODEL,
