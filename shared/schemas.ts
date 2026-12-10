@@ -261,6 +261,9 @@ export const RegisterInputSchema = z.object({
   email: z.string().trim().email().max(160),
   password: z.string().min(8).max(128),
   uiLanguage: z.string().trim().min(2).max(10).optional(),
+  role: z.string().trim().max(40).optional(),
+  accessCode: z.string().trim().max(128).optional(),
+  organizationName: z.string().trim().min(2).max(120).optional(),
 });
 
 export const LoginInputSchema = z.object({

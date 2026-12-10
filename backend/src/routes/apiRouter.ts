@@ -72,7 +72,7 @@ import {
 import { PreRoutingEngine } from '../ai/routing/PreRoutingEngine.ts';
 import { VerificationEngine } from '../ai/verification/VerificationEngine.ts';
 import { BusinessRuleEngine } from '../business-rules/BusinessRuleEngine.ts';
-import { env, getProviderConfigStatus } from '../config/env.ts';
+import { env, getProviderConfigStatus, getRegistrationPolicy } from '../config/env.ts';
 import { db } from '../db/store.ts';
 import {
   hasPermission,
@@ -260,10 +260,53 @@ apiRouter.get('/ready', async (_req, res) => {
 
 // ==================== AUTHENTICATION ====================
 
+function timingSafeSecretEquals(expected: string, candidate?: string | null): boolean {
+  if (!expected || !candidate) return false;
+  const a = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(candidate.trim(), 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+apiRouter.get('/auth/registration-policy', (_req, res) => {
+  res.json(getRegistrationPolicy());
+});
+
 apiRouter.post('/auth/register', authLimiter, async (req, res) => {
+  const rawRoleInput = typeof req.body?.role === 'string' ? req.body.role.trim().toUpperCase() : '';
+  if (rawRoleInput === 'SUPER_ADMIN') {
+    return res.status(403).json({
+      errorCode: 'PRIVILEGE_ESCALATION_DENIED',
+      error: 'SUPER_ADMIN accounts cannot be created via self-registration.',
+    });
+  }
+
   const parsed = RegisterInputSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Validation failed', details: parsed.error.flatten().fieldErrors });
+  }
+
+  const requestedRole = String(parsed.data.role || 'STANDARD_USER').trim().toUpperCase();
+  const storedRole: 'USER' | 'LEGAL_REVIEWER' | 'ORG_ADMIN' =
+    requestedRole === 'ORGANIZATION_ADMIN' || requestedRole === 'ORG_ADMIN'
+      ? 'ORG_ADMIN'
+      : requestedRole === 'LEGAL_REVIEWER' || requestedRole === 'MANAGER_REVIEWER'
+        ? 'LEGAL_REVIEWER'
+        : 'USER';
+
+  const adminRegCode = process.env.ADMIN_REGISTRATION_CODE?.trim() || '';
+  const reviewerRegCode = process.env.REVIEWER_REGISTRATION_CODE?.trim() || '';
+
+  if (storedRole === 'ORG_ADMIN' && adminRegCode && !timingSafeSecretEquals(adminRegCode, parsed.data.accessCode)) {
+    return res.status(403).json({
+      errorCode: 'INVALID_REGISTRATION_CODE',
+      error: 'A valid Organization Admin authorization code is required to register an Admin account.',
+    });
+  }
+  if (storedRole === 'LEGAL_REVIEWER' && reviewerRegCode && !timingSafeSecretEquals(reviewerRegCode, parsed.data.accessCode)) {
+    return res.status(403).json({
+      errorCode: 'INVALID_REGISTRATION_CODE',
+      error: 'A valid Legal Reviewer authorization code is required to register a Reviewer account.',
+    });
   }
 
   const email = parsed.data.email.toLowerCase();
@@ -282,14 +325,13 @@ apiRouter.post('/auth/register', authLimiter, async (req, res) => {
   const sentAt = new Date().toISOString();
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 10);
-  // Public registration strictly creates USER role only
   const user = await db.insert('users', {
     name: parsed.data.name,
     email,
     passwordHash,
-    role: 'USER',
+    role: storedRole,
     organizationId: 'org-default',
-    organizationName: 'ContractGuard Enterprise',
+    organizationName: parsed.data.organizationName || 'ContractGuard Enterprise',
     status: 'ACTIVE',
     themePreference: 'system',
     uiLanguage: requestedUiLanguage,
@@ -344,7 +386,7 @@ apiRouter.post('/auth/register', authLimiter, async (req, res) => {
     resourceType: 'User',
     resourceId: user.id,
     status: 'SUCCESS',
-    details: `Public registration created USER ${user.email}`,
+    details: `Registration created ${storedRole} account for ${user.email}`,
     ipAddress: req.ip,
   });
 

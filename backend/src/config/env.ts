@@ -12,6 +12,8 @@ const EnvSchema = z.object({
   MONGODB_URI: z.string().optional().default(''),
   JWT_SECRET: z.string().optional().default(''),
   JWT_EXPIRES_IN: z.string().default('1d'),
+  ADMIN_REGISTRATION_CODE: z.string().optional().default(''),
+  REVIEWER_REGISTRATION_CODE: z.string().optional().default(''),
   CORS_ORIGIN: z.string().optional().default(''),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().optional().default('gemini-2.5-flash'),
@@ -78,5 +80,12 @@ export function getProviderConfigStatus() {
       process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_API_KEY.trim().length > 0
     ),
     ollama: Boolean(process.env.OLLAMA_BASE_URL && process.env.OLLAMA_BASE_URL.trim().length > 0),
+  };
+}
+
+export function getRegistrationPolicy() {
+  return {
+    requiresAdminCode: Boolean(process.env.ADMIN_REGISTRATION_CODE?.trim()),
+    requiresReviewerCode: Boolean(process.env.REVIEWER_REGISTRATION_CODE?.trim()),
   };
 }

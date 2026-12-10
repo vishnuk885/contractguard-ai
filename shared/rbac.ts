@@ -132,6 +132,7 @@ export const ROLE_PERMISSIONS: Record<CanonicalUserRole, Permission[]> = {
     'members.deactivate',
     'members.invite',
     'members.view',
+    'settings.manage_organization',
   ],
   ORG_ADMIN: [
     'contracts:upload',
@@ -167,6 +168,7 @@ export const ROLE_PERMISSIONS: Record<CanonicalUserRole, Permission[]> = {
     'members.deactivate',
     'members.invite',
     'members.view',
+    'settings.manage_organization',
   ],
   MANAGER_REVIEWER: [
     'contracts:upload',

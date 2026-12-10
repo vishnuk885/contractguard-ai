@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, Globe2, KeyRound, Lock, Mail, Scale, Shield, ShieldCheck, User } from 'lucide-react';
+import { Building2, Eye, EyeOff, Globe2, KeyRound, Lock, Mail, Scale, Shield, ShieldCheck, User } from 'lucide-react';
 import { SUPPORTED_LANGUAGES } from '../../../shared/languages.ts';
 import { ThreeAppRole, toThreeAppRole } from '../../../shared/rbac.ts';
 import { BrandLogo } from '../components/branding/BrandLogo.tsx';
@@ -38,9 +38,16 @@ export function AuthPage({ portalRole }: AuthPageProps) {
           : undefined);
 
   const [mode, setMode] = useState<AuthMode>('login');
+  const [registerRole, setRegisterRole] = useState<ThreeAppRole>(activePortalRole || 'STANDARD_USER');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [accessCode, setAccessCode] = useState('');
+  const [organizationName, setOrganizationName] = useState('');
+  const [regPolicy, setRegPolicy] = useState<{ requiresAdminCode: boolean; requiresReviewerCode: boolean }>({
+    requiresAdminCode: false,
+    requiresReviewerCode: false,
+  });
   const [resetToken, setResetToken] = useState('');
   const [verificationToken, setVerificationToken] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -50,6 +57,26 @@ export function AuthPage({ portalRole }: AuthPageProps) {
   const [forgotNotice, setForgotNotice] = useState<string | null>(null);
 
   const sessionExpiredReason = searchParams.get('reason') === 'expired';
+
+  useEffect(() => {
+    if (activePortalRole) {
+      setRegisterRole(activePortalRole);
+    }
+  }, [activePortalRole]);
+
+  useEffect(() => {
+    let active = true;
+    apiRequest<{ requiresAdminCode: boolean; requiresReviewerCode: boolean }>('/auth/registration-policy')
+      .then((policy) => {
+        if (active && policy) {
+          setRegPolicy(policy);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     const qMode = searchParams.get('mode');
@@ -88,12 +115,28 @@ export function AuthPage({ portalRole }: AuthPageProps) {
         if (password.length < 8) {
           throw new Error(t('auth.passwordMinError'));
         }
-        const created = await register(name, email, password, i18n.language || 'en');
+        const selectedRole = activePortalRole || registerRole;
+        const created = await register(
+          name,
+          email,
+          password,
+          i18n.language || 'en',
+          selectedRole,
+          accessCode,
+          selectedRole === 'ORGANIZATION_ADMIN' ? organizationName : undefined
+        );
         pushToast('success', t('auth.accountCreatedToast'));
         if (created && !created.emailVerified) {
           pushToast('info', t('auth.verificationNoticeToast'));
         }
-        navigate('/user/dashboard');
+        const createdPortalRole = toThreeAppRole(created.role);
+        if (createdPortalRole === 'ORGANIZATION_ADMIN') {
+          navigate('/admin/dashboard');
+        } else if (createdPortalRole === 'LEGAL_REVIEWER') {
+          navigate('/reviewer/dashboard');
+        } else {
+          navigate('/user/dashboard');
+        }
       } else if (mode === 'forgot') {
         const res = await apiRequest<{ messageCode?: string; message?: string }>('/auth/forgot-password', {
           method: 'POST',
@@ -266,30 +309,111 @@ export function AuthPage({ portalRole }: AuthPageProps) {
             </button>
           </div>
 
-          {mode === 'register' && activePortalRole && activePortalRole !== 'STANDARD_USER' && (
-            <div className="mb-4 p-2.5 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[11px] text-[var(--cg-mu)]">
-              Self-registration provisions a <strong className="text-[var(--cg-fg)]">Standard User</strong> account. Reviewer and Admin roles are granted by invitation from your Organization Administrator.
-            </div>
-          )}
-
           <form onSubmit={handleSubmit} className="space-y-4">
             {mode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium text-[var(--cg-fg)] mb-1.5">
-                  {t('auth.fullName')}
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-[var(--cg-mu)] absolute start-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder={t('auth.namePlaceholder')}
-                    className="w-full ps-9 pe-3 py-2 text-sm rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--cg-ac)] focus:border-[var(--cg-ac)]"
-                  />
+              <>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--cg-fg)] mb-1.5">
+                    Account Role
+                  </label>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(
+                      [
+                        { id: 'STANDARD_USER', label: 'Standard User', Icon: ShieldCheck },
+                        { id: 'LEGAL_REVIEWER', label: 'Legal Reviewer', Icon: Scale },
+                        { id: 'ORGANIZATION_ADMIN', label: 'Org Admin', Icon: Shield },
+                      ] as const
+                    ).map((opt) => {
+                      const selected = (activePortalRole || registerRole) === opt.id;
+                      const Icon = opt.Icon;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setRegisterRole(opt.id);
+                            setErrorMsg(null);
+                            if (activePortalRole) {
+                              navigate(
+                                opt.id === 'ORGANIZATION_ADMIN'
+                                  ? '/login/admin'
+                                  : opt.id === 'LEGAL_REVIEWER'
+                                    ? '/login/reviewer'
+                                    : '/login/user'
+                              );
+                            }
+                          }}
+                          className={`flex items-center justify-center gap-1.5 py-2 px-2 text-[11px] font-medium rounded-[var(--cg-radius)] border transition-all ${
+                            selected
+                              ? 'border-[var(--cg-ac)] bg-[var(--cg-ac)]/12 text-[var(--cg-ac)] font-semibold'
+                              : 'border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-mu)] hover:text-[var(--cg-fg)]'
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[var(--cg-fg)] mb-1.5">
+                    {t('auth.fullName')}
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[var(--cg-mu)] absolute start-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder={t('auth.namePlaceholder')}
+                      className="w-full ps-9 pe-3 py-2 text-sm rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--cg-ac)] focus:border-[var(--cg-ac)]"
+                    />
+                  </div>
+                </div>
+
+                {(activePortalRole || registerRole) === 'ORGANIZATION_ADMIN' && (
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--cg-fg)] mb-1.5">
+                      Organization Name <span className="text-[var(--cg-mu)]">({t('common.optional')})</span>
+                    </label>
+                    <div className="relative">
+                      <Building2 className="w-4 h-4 text-[var(--cg-mu)] absolute start-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={organizationName}
+                        onChange={(e) => setOrganizationName(e.target.value)}
+                        placeholder="ContractGuard Enterprise"
+                        className="w-full ps-9 pe-3 py-2 text-sm rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--cg-ac)] focus:border-[var(--cg-ac)]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {(((activePortalRole || registerRole) === 'ORGANIZATION_ADMIN' && regPolicy.requiresAdminCode) ||
+                  ((activePortalRole || registerRole) === 'LEGAL_REVIEWER' && regPolicy.requiresReviewerCode)) && (
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--cg-fg)] mb-1.5">
+                      {(activePortalRole || registerRole) === 'ORGANIZATION_ADMIN'
+                        ? 'Organization Admin Authorization Code'
+                        : 'Legal Reviewer Authorization Code'}
+                    </label>
+                    <div className="relative">
+                      <KeyRound className="w-4 h-4 text-[var(--cg-mu)] absolute start-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="password"
+                        required
+                        value={accessCode}
+                        onChange={(e) => setAccessCode(e.target.value)}
+                        placeholder="Enter role authorization code"
+                        className="w-full ps-9 pe-3 py-2 text-sm rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--cg-ac)] focus:border-[var(--cg-ac)]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
             )}
 
             <div>

@@ -560,4 +560,119 @@ describe('ContractGuardAI Repair Regression Suite (Review, RBAC, Billing, Multil
     expect(loginNew.status).toBe(200);
     expect(loginNew.body.user.uiLanguage).toBe('ar');
   });
+
+  it('supports Legal Reviewer and Organization Admin registration, portal sign-in matching, and optional registration codes', async () => {
+    // Default registration policy when codes are unset
+    delete process.env.ADMIN_REGISTRATION_CODE;
+    delete process.env.REVIEWER_REGISTRATION_CODE;
+    const policyRes = await request(app).get('/api/auth/registration-policy');
+    expect(policyRes.status).toBe(200);
+    expect(policyRes.body).toEqual({
+      requiresAdminCode: false,
+      requiresReviewerCode: false,
+    });
+
+    // SUPER_ADMIN cannot be self-registered
+    const superBlocked = await request(app).post('/api/auth/register').send({
+      name: 'Blocked Super',
+      email: 'blocked.super@org1.test',
+      password: 'Password123!',
+      role: 'SUPER_ADMIN',
+    });
+    expect(superBlocked.status).toBe(403);
+    expect(superBlocked.body.errorCode).toBe('PRIVILEGE_ESCALATION_DENIED');
+
+    // Register as Legal Reviewer
+    const reviewerReg = await request(app).post('/api/auth/register').send({
+      name: 'Elena Counsel',
+      email: 'elena.reviewer@org1.test',
+      password: 'Password123!',
+      role: 'LEGAL_REVIEWER',
+    });
+    expect(reviewerReg.status).toBe(201);
+    expect(reviewerReg.body.user.canonicalRole).toBe('MANAGER_REVIEWER');
+
+    // Reviewer can sign in via Legal Reviewer portal, blocked from Admin portal
+    const revLoginOk = await request(app).post('/api/auth/login').send({
+      email: 'elena.reviewer@org1.test',
+      password: 'Password123!',
+      expectedRole: 'LEGAL_REVIEWER',
+    });
+    expect(revLoginOk.status).toBe(200);
+
+    const revLoginAdminFail = await request(app).post('/api/auth/login').send({
+      email: 'elena.reviewer@org1.test',
+      password: 'Password123!',
+      expectedRole: 'ORGANIZATION_ADMIN',
+    });
+    expect(revLoginAdminFail.status).toBe(403);
+    expect(revLoginAdminFail.body.errorCode).toBe('ROLE_MISMATCH');
+
+    // Reviewer is blocked from Admin user management
+    const revAdminBlocked = await request(app)
+      .get('/api/admin/users')
+      .set('Authorization', `Bearer ${reviewerReg.body.token}`);
+    expect(revAdminBlocked.status).toBe(403);
+
+    // Register as Organization Admin
+    const adminReg = await request(app).post('/api/auth/register').send({
+      name: 'Marcus Admin',
+      email: 'marcus.admin@org1.test',
+      password: 'Password123!',
+      role: 'ORGANIZATION_ADMIN',
+      organizationName: 'Acme Legal Ops',
+    });
+    expect(adminReg.status).toBe(201);
+    expect(adminReg.body.user.canonicalRole).toBe('ORG_ADMIN');
+    expect(adminReg.body.user.organizationName).toBe('Acme Legal Ops');
+
+    // Admin can sign in via Organization Admin portal and access admin & org routes
+    const adminLoginOk = await request(app).post('/api/auth/login').send({
+      email: 'marcus.admin@org1.test',
+      password: 'Password123!',
+      expectedRole: 'ORGANIZATION_ADMIN',
+    });
+    expect(adminLoginOk.status).toBe(200);
+
+    const adminUsersRes = await request(app)
+      .get('/api/admin/users')
+      .set('Authorization', `Bearer ${adminLoginOk.body.token}`);
+    expect(adminUsersRes.status).toBe(200);
+
+    const adminOrgRes = await request(app)
+      .get('/api/admin/organization')
+      .set('Authorization', `Bearer ${adminLoginOk.body.token}`);
+    expect(adminOrgRes.status).toBe(200);
+
+    // When registration authorization codes are configured, enforce them strictly
+    process.env.ADMIN_REGISTRATION_CODE = 'ORG-SECRET-99';
+    process.env.REVIEWER_REGISTRATION_CODE = 'REV-SECRET-88';
+
+    const guardedPolicy = await request(app).get('/api/auth/registration-policy');
+    expect(guardedPolicy.status).toBe(200);
+    expect(guardedPolicy.body).toEqual({
+      requiresAdminCode: true,
+      requiresReviewerCode: true,
+    });
+
+    const badAdminCode = await request(app).post('/api/auth/register').send({
+      name: 'Unauthorized Admin',
+      email: 'unauth.admin@org1.test',
+      password: 'Password123!',
+      role: 'ORGANIZATION_ADMIN',
+      accessCode: 'WRONG-CODE',
+    });
+    expect(badAdminCode.status).toBe(403);
+    expect(badAdminCode.body.errorCode).toBe('INVALID_REGISTRATION_CODE');
+
+    const goodReviewerCode = await request(app).post('/api/auth/register').send({
+      name: 'Authorized Reviewer',
+      email: 'auth.reviewer@org1.test',
+      password: 'Password123!',
+      role: 'LEGAL_REVIEWER',
+      accessCode: 'REV-SECRET-88',
+    });
+    expect(goodReviewerCode.status).toBe(201);
+    expect(goodReviewerCode.body.user.canonicalRole).toBe('MANAGER_REVIEWER');
+  });
 });

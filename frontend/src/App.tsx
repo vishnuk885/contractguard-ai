@@ -189,7 +189,7 @@ export default function App() {
                     <Route
                       path="reviewer/dashboard"
                       element={
-                        <ProtectedRoute requiredPermission="reviews:read">
+                        <ProtectedRoute requiredPermission="contracts:read_org">
                           <DashboardPage roleView="LEGAL_REVIEWER" />
                         </ProtectedRoute>
                       }

@@ -9,7 +9,15 @@ interface AuthContextValue {
   loading: boolean;
   refreshUser: () => Promise<void>;
   login: (email: string, password: string, expectedRole?: string) => Promise<UserDTO>;
-  register: (name: string, email: string, password: string, uiLanguage?: string) => Promise<UserDTO>;
+  register: (
+    name: string,
+    email: string,
+    password: string,
+    uiLanguage?: string,
+    role?: string,
+    accessCode?: string,
+    organizationName?: string
+  ) => Promise<UserDTO>;
   logout: () => Promise<void>;
   setUser: React.Dispatch<React.SetStateAction<UserDTO | null>>;
 }
@@ -65,14 +73,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return res.user;
   };
 
-  const register = async (name: string, email: string, password: string, uiLanguage?: string) => {
+  const register = async (
+    name: string,
+    email: string,
+    password: string,
+    uiLanguage?: string,
+    role?: string,
+    accessCode?: string,
+    organizationName?: string
+  ) => {
     const selectedLang =
       uiLanguage ||
       (typeof window !== 'undefined' ? window.localStorage.getItem('cg_ui_language') : null) ||
       'en';
     const res = await apiRequest<{ user: UserDTO; token: string }>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password, uiLanguage: selectedLang }),
+      body: JSON.stringify({
+        name,
+        email,
+        password,
+        uiLanguage: selectedLang,
+        ...(role ? { role } : {}),
+        ...(accessCode?.trim() ? { accessCode: accessCode.trim() } : {}),
+        ...(organizationName?.trim() ? { organizationName: organizationName.trim() } : {}),
+      }),
     });
     setInMemoryToken(res.token);
     setUser(res.user);
