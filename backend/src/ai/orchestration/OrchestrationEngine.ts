@@ -5,6 +5,7 @@ import {
   MissingClauseStageOutputSchema,
   ObligationExtractionStageOutputSchema,
 } from '../../../../shared/schemas.ts';
+import { getLanguageDefinition, isSupportedLanguageCode } from '../../../../shared/languages.ts';
 import {
   AIWorkflowRecord,
   AnalysisStreamEvent,
@@ -21,11 +22,20 @@ import {
   RiskFinding,
   RoutingPolicy,
   SelectionMode,
+  SupportedLanguageCode,
   UserDTO,
   WorkflowStageName,
   WorkflowStageRecord,
 } from '../../../../shared/types.ts';
-import { verifyQuoteAgainstDocument } from '../../analysis/EvidenceVerifier.ts';
+import {
+  buildFieldProvenanceReport,
+  detectDocumentCategory,
+  detectPlaceholdersAndCompleteness,
+} from '../../analysis/DocumentProcessor.ts';
+import {
+  verifyObligationsAgainstDocument,
+  verifyQuoteAgainstDocument,
+} from '../../analysis/EvidenceVerifier.ts';
 import {
   computeDeterministicRiskScore,
   createUnavailableRiskScore,
@@ -35,6 +45,7 @@ import { env } from '../../config/env.ts';
 import { db } from '../../db/store.ts';
 import { recordAuditLog } from '../../services/auditService.ts';
 import { aiGateway } from '../gateway/AIGateway.ts';
+import { AIProviderError } from '../providers/ProviderAdapter.ts';
 import { PromptRegistry } from '../prompts/PromptRegistry.ts';
 import { ModelRegistry } from '../registry/ModelRegistry.ts';
 import {
@@ -43,6 +54,7 @@ import {
   RoutingSelection,
 } from '../routing/ModelRouter.ts';
 import { PreRoutingEngine } from '../routing/PreRoutingEngine.ts';
+import { getActiveGeminiModel } from '../usage/pricingConfig.ts';
 import {
   LEGAL_WARNING,
   SINGLE_MODEL_NOTICE,
@@ -88,6 +100,7 @@ export interface StartAnalysisParams {
   executionPattern?: ExecutionType;
   manualPrimary?: { provider: ProviderId; model: string };
   manualVerifier?: { provider: ProviderId; model: string };
+  analysisOutputLanguage?: 'auto' | SupportedLanguageCode;
   budgetAuthorized?: boolean;
   allowFallback?: boolean;
   skipClarification?: boolean;
@@ -109,6 +122,7 @@ export class OrchestrationEngine {
       executionPattern = 'combined',
       manualPrimary,
       manualVerifier,
+      analysisOutputLanguage,
       budgetAuthorized,
       allowFallback,
       skipClarification,
@@ -136,6 +150,7 @@ export class OrchestrationEngine {
       id: analysisId,
       documentId: document.id,
       ownerId: user.id,
+      organizationId: document.organizationId || user.organizationId || 'org-default',
       workflowId,
       status: 'RUNNING',
       routingPolicy,
@@ -184,6 +199,10 @@ export class OrchestrationEngine {
       clarificationRequest: null,
       fallbackUsed: false,
       fallbackDetails: null,
+      sourceLanguage: document.primaryLanguage || 'en',
+      analysisOutputLanguage: analysisOutputLanguage || user.contractAnalysisLanguage || 'auto',
+      languageCapabilitiesNote:
+        getLanguageDefinition(document.primaryLanguage || 'en').capabilities.limitationNote || null,
       errorCode: null,
     });
 
@@ -223,6 +242,7 @@ export class OrchestrationEngine {
         stages,
         manualPrimary,
         manualVerifier,
+        analysisOutputLanguage,
         budgetAuthorized,
         allowFallback,
         skipClarification,
@@ -265,6 +285,7 @@ export class OrchestrationEngine {
       stages,
       manualPrimary,
       manualVerifier,
+      analysisOutputLanguage,
       budgetAuthorized,
       allowFallback,
       skipClarification,
@@ -380,6 +401,7 @@ export class OrchestrationEngine {
       stages,
       manualPrimary,
       manualVerifier,
+      analysisOutputLanguage: analysis.analysisOutputLanguage || params.user.contractAnalysisLanguage || 'auto',
       budgetAuthorized: true,
       skipClarification: true,
       streamTokens: params.streamTokens,
@@ -404,6 +426,7 @@ export class OrchestrationEngine {
     stages: WorkflowStageRecord[];
     manualPrimary?: { provider: ProviderId; model: string };
     manualVerifier?: { provider: ProviderId; model: string };
+    analysisOutputLanguage?: 'auto' | SupportedLanguageCode;
     budgetAuthorized?: boolean;
     allowFallback?: boolean;
     skipClarification?: boolean;
@@ -429,6 +452,7 @@ export class OrchestrationEngine {
       stages,
       manualPrimary,
       manualVerifier,
+      analysisOutputLanguage: rawOutputLang,
       budgetAuthorized,
       allowFallback,
       skipClarification,
@@ -472,6 +496,22 @@ export class OrchestrationEngine {
       };
     };
 
+    const sourceLanguage: SupportedLanguageCode = isSupportedLanguageCode(document.primaryLanguage)
+      ? document.primaryLanguage
+      : 'en';
+    const requestedOutputLanguage: 'auto' | SupportedLanguageCode =
+      rawOutputLang && rawOutputLang !== 'auto' && isSupportedLanguageCode(rawOutputLang)
+        ? rawOutputLang
+        : rawOutputLang === 'auto'
+          ? 'auto'
+          : user.contractAnalysisLanguage && user.contractAnalysisLanguage !== 'auto' && isSupportedLanguageCode(user.contractAnalysisLanguage)
+            ? user.contractAnalysisLanguage
+            : 'auto';
+    const resolvedOutputLanguage: SupportedLanguageCode =
+      requestedOutputLanguage !== 'auto' ? requestedOutputLanguage : sourceLanguage;
+    const languageCapabilitiesNote =
+      getLanguageDefinition(sourceLanguage).capabilities.limitationNote || null;
+
     const ctx: OrchestrationContext = {
       user,
       document,
@@ -489,6 +529,9 @@ export class OrchestrationEngine {
       budgetAuthorized,
       skipClarification,
       clarificationAnswers,
+      sourceLanguage,
+      analysisOutputLanguage: requestedOutputLanguage,
+      resolvedOutputLanguage,
       ipAddress,
       idempotencyKey,
       signal,
@@ -518,6 +561,17 @@ export class OrchestrationEngine {
     let routing: RoutingSelection | null = null;
     let routingDecisionId: string | null = null;
     let preRoutingSummary: ContractAnalysisRecord['preRoutingSummary'] = null;
+    const autoDetectedType = detectDocumentCategory(document.extractedText, document.originalName);
+    const effectiveCategory =
+      document.category && document.category !== 'Other'
+        ? document.category
+        : autoDetectedType.detectedCategory;
+    const documentTypeDetected: NonNullable<ContractAnalysisRecord['documentTypeDetected']> = {
+      ...autoDetectedType,
+      detectedCategory: effectiveCategory,
+      wasAutoDetected: document.category === 'Other',
+    };
+    let completenessReport: ContractAnalysisRecord['completenessReport'] = null;
     let overviewSummary: string | null = null;
     let crossClauseConflicts: NonNullable<ContractAnalysisRecord['crossClauseConflicts']> = [];
     let ambiguousProvisions: NonNullable<ContractAnalysisRecord['ambiguousProvisions']> = [];
@@ -590,11 +644,9 @@ export class OrchestrationEngine {
     const resolveRoutingAndModels = async () => {
       const configuredMap = aiGateway.getConfiguredMap();
       const [routingHealth, modelOverrides, preRouting] = await Promise.all([
-        routingPolicy === 'privacy_optimized'
-          ? aiGateway.getRoutingHealthMap()
-          : Promise.resolve(
-              configuredMap.ollama ? ({ ollama: 'UNREACHABLE' } as const) : {}
-            ),
+        aiGateway.getRoutingHealthMap({
+          skipOllamaProbe: routingPolicy !== 'privacy_optimized',
+        }),
         aiGateway.getResolvedDefaultModels(),
         PreRoutingEngine.analyzeContract(document.extractedText, document.category),
       ]);
@@ -617,6 +669,11 @@ export class OrchestrationEngine {
 
       preRoutingSummary = preRouting;
       crossClauseConflicts = [...preRouting.crossClauseConflicts];
+      completenessReport = detectPlaceholdersAndCompleteness(
+        document.extractedText,
+        effectiveCategory,
+        crossClauseConflicts.length
+      );
 
       if (sel.preExecutionFallbackApplied && sel.primary) {
         fallbackUsed = true;
@@ -726,6 +783,8 @@ export class OrchestrationEngine {
         adjudicatorProvider: sel.adjudicator?.provider || null,
         adjudicatorModel: sel.adjudicator?.modelId || null,
         crossClauseConflicts,
+        documentTypeDetected,
+        completenessReport,
         fallbackUsed,
         fallbackDetails,
       });
@@ -1076,6 +1135,9 @@ export class OrchestrationEngine {
         try {
           const res = await runWithSchemaRepair({
             userId: user.id,
+            organizationId: document.organizationId || user.organizationId || 'org-default',
+            contractId: document.id,
+            contractVersionId: document.currentVersion ?? 1,
             provider: prov,
             model: mod,
             systemInstruction: promptDef.systemTemplate,
@@ -1196,9 +1258,10 @@ export class OrchestrationEngine {
 
         // Concurrent bounded chunk worker pool (up to MAX_LLM_CONCURRENCY)
         let cursor = 0;
+        let systemicProviderError = false;
         const processChunk = async () => {
           while (cursor < ctx.chunks.length) {
-            if (ctx.signal?.aborted) break;
+            if (ctx.signal?.aborted || systemicProviderError) break;
             const idx = cursor;
             cursor += 1;
             const chunk = ctx.chunks[idx];
@@ -1214,6 +1277,9 @@ export class OrchestrationEngine {
               const operation = `contract_chunk_${chunk.chunkIndex + 1}`;
               const validatedChunk = await runWithSchemaRepair({
                 userId: user.id,
+                organizationId: document.organizationId || user.organizationId || 'org-default',
+                contractId: document.id,
+                contractVersionId: document.currentVersion ?? 1,
                 provider: routing!.primary!.provider,
                 model: routing!.primary!.modelId,
                 systemInstruction: promptDef.systemTemplate,
@@ -1289,14 +1355,15 @@ export class OrchestrationEngine {
                 includedInVerifiedScore: true,
               }));
 
-              const chunkObligations: ContractObligation[] = validatedChunk.data.obligations.map((o) => {
-                const ev = verifyQuoteAgainstDocument(o.sourceQuote, document.extractedText, document.pages);
-                return {
+              const chunkObligations: ContractObligation[] = verifyObligationsAgainstDocument(
+                validatedChunk.data.obligations.map((o) => ({
                   ...o,
                   obligationId: `O-${chunk.chunkIndex + 1}-${o.obligationId}`,
-                  evidenceVerified: ev.verified,
-                };
-              });
+                  evidenceVerified: false,
+                })),
+                document.extractedText,
+                document.pages
+              );
 
               chunkOutcomes[idx] = {
                 overviewSummary: validatedChunk.data.overviewSummary,
@@ -1349,6 +1416,14 @@ export class OrchestrationEngine {
               });
             } catch (err) {
               ctx.failedChunks += 1;
+              if (
+                err instanceof AIProviderError &&
+                (err.errorType === 'QUOTA_EXCEEDED' ||
+                  err.errorType === 'AUTH_ERROR' ||
+                  err.errorType === 'NOT_CONFIGURED')
+              ) {
+                systemicProviderError = true;
+              }
               const msg = err instanceof Error ? err.message : 'Chunk processing failed';
               ctx.chunkErrors.push(`Chunk ${chunk.chunkIndex + 1}: ${msg}`);
               ctx.providerFailures.push({
@@ -1531,6 +1606,9 @@ export class OrchestrationEngine {
           try {
             const res = await runWithSchemaRepair({
               userId: user.id,
+              organizationId: document.organizationId || user.organizationId || 'org-default',
+              contractId: document.id,
+              contractVersionId: document.currentVersion ?? 1,
               provider: prov,
               model: mod,
               systemInstruction: promptDef.systemTemplate,
@@ -1592,6 +1670,9 @@ export class OrchestrationEngine {
           try {
             const res = await runWithSchemaRepair({
               userId: user.id,
+              organizationId: document.organizationId || user.organizationId || 'org-default',
+              contractId: document.id,
+              contractVersionId: document.currentVersion ?? 1,
               provider: prov,
               model: mod,
               systemInstruction: promptDef.systemTemplate,
@@ -1712,6 +1793,9 @@ export class OrchestrationEngine {
             try {
               const res = await runWithSchemaRepair({
                 userId: user.id,
+                organizationId: document.organizationId || user.organizationId || 'org-default',
+                contractId: document.id,
+                contractVersionId: document.currentVersion ?? 1,
                 provider: routing!.primary!.provider,
                 model: routing!.primary!.modelId,
                 systemInstruction: promptDef.systemTemplate,
@@ -1763,7 +1847,7 @@ export class OrchestrationEngine {
       multi_model_verification: async (task) => {
         const s8Start = Date.now();
         const actualPrimaryProvider = ctx.primaryProvider || routing?.primary?.provider || 'gemini';
-        const actualPrimaryModel = ctx.primaryModel || routing?.primary?.modelId || 'gemini-4-hydrogen';
+        const actualPrimaryModel = ctx.primaryModel || routing?.primary?.modelId || getActiveGeminiModel();
 
         const triggerReasons: string[] = [];
         if (ctx.findings.some((f) => f.severity === 'CRITICAL')) {
@@ -1827,6 +1911,7 @@ export class OrchestrationEngine {
           skipReason: !verificationTriggered
             ? 'Deterministic quote verification passed; secondary model verification was not triggered for this low-risk contract.'
             : undefined,
+          targetOutputLanguage: resolvedOutputLanguage,
           signal: ctx.signal,
           onToken: makeTokenHandler(task.stageId, 'independent_verification'),
         });
@@ -1999,6 +2084,52 @@ export class OrchestrationEngine {
         const nowIso = new Date().toISOString();
         const resolvedActualProvider = actualAnalysisProvider || actualPrimaryProvider;
         const resolvedActualModel = actualAnalysisModel || actualPrimaryModel;
+        const finalCompletenessReport = detectPlaceholdersAndCompleteness(
+          document.extractedText,
+          effectiveCategory,
+          crossClauseConflicts.length
+        );
+        const resolvedMetadata = ctx.metadata || {
+          contractTitle: document.originalName,
+          contractType: documentTypeDetected.detectedLabel,
+          parties: [],
+          effectiveDate: null,
+          expirationDate: null,
+          contractDuration: null,
+          financialTerms: [],
+          paymentTerms: null,
+          paymentFrequency: null,
+          paymentTiming: null,
+          latePaymentInterest: null,
+          renewalTerms: null,
+          slaSummary: null,
+          dataProtectionSummary: null,
+          jurisdiction: null,
+          terminationConditions: null,
+          confidentialitySummary: null,
+          indemnificationSummary: null,
+          limitationOfLiabilitySummary: null,
+          intellectualPropertySummary: null,
+          disputeResolutionSummary: null,
+        };
+        const fieldProvenance = buildFieldProvenanceReport({
+          text: document.extractedText,
+          pages: document.pages,
+          metadata: resolvedMetadata,
+          category: effectiveCategory,
+          completenessReport: finalCompletenessReport,
+          conflicts: crossClauseConflicts,
+        });
+        const humanReviewReasons: string[] = [...finalCompletenessReport.summaryNotes];
+        if (ctx.findings.some((f) => f.verificationStatus === 'DISAGREEMENT' || f.verificationStatus === 'EVIDENCE_MISMATCH')) {
+          humanReviewReasons.push('Multi-model verification flagged finding disagreement or evidence mismatch.');
+        }
+        if (ctx.findings.some((f) => f.severity === 'CRITICAL')) {
+          humanReviewReasons.push('Critical contractual risk finding detected.');
+        }
+        const humanReviewRecommended =
+          finalCompletenessReport.humanReviewRecommended || humanReviewReasons.length > 0;
+
         await Promise.all([
           db.updateById('analyses', analysisId, {
             status: finalStatus,
@@ -2024,29 +2155,12 @@ export class OrchestrationEngine {
             verificationNotice: verificationRecord?.notice ?? SINGLE_MODEL_NOTICE,
             legalDisclaimer: LEGAL_WARNING,
             overviewSummary,
-            extractedMetadata: ctx.metadata || {
-              contractTitle: document.originalName,
-              contractType: document.category,
-              parties: [],
-              effectiveDate: null,
-              expirationDate: null,
-              contractDuration: null,
-              financialTerms: [],
-              paymentTerms: null,
-              paymentFrequency: null,
-              paymentTiming: null,
-              latePaymentInterest: null,
-              renewalTerms: null,
-              slaSummary: null,
-              dataProtectionSummary: null,
-              jurisdiction: null,
-              terminationConditions: null,
-              confidentialitySummary: null,
-              indemnificationSummary: null,
-              limitationOfLiabilitySummary: null,
-              intellectualPropertySummary: null,
-              disputeResolutionSummary: null,
-            },
+            extractedMetadata: resolvedMetadata,
+            documentTypeDetected,
+            completenessReport: finalCompletenessReport,
+            fieldProvenance,
+            humanReviewRecommended,
+            humanReviewReasons,
             clauses: ctx.clauses,
             findings: ctx.findings,
             obligations: ctx.obligations,
@@ -2074,6 +2188,9 @@ export class OrchestrationEngine {
             },
             fallbackUsed,
             fallbackDetails,
+            sourceLanguage,
+            analysisOutputLanguage: requestedOutputLanguage,
+            languageCapabilitiesNote,
             errorMessage: ctx.chunkErrors.length > 0 ? ctx.chunkErrors.join(' | ') : null,
           }),
           routingDecisionId
@@ -2222,7 +2339,7 @@ export class OrchestrationEngine {
           userErrorMessage,
           workflowStartMs
         );
-        const [analysis] = await Promise.all([
+        const [analysis, analysisExecs] = await Promise.all([
           db.updateById('analyses', analysisId, {
             status: 'FAILED',
             errorCode: effectiveErrorCode,
@@ -2248,6 +2365,7 @@ export class OrchestrationEngine {
               partialStatus: 'FAILED',
             },
           }),
+          db.findAll('executions', (e) => e.analysisId === analysisId),
           routingDecisionId
             ? db.updateById('routingDecisions', routingDecisionId, {
                 status: 'FAILED',
@@ -2265,7 +2383,18 @@ export class OrchestrationEngine {
             : Promise.resolve(null),
           db.updateById('documents', document.id, { status: 'FAILED' }),
         ]);
-        const workflow = (await db.findById('workflows', workflowId))!;
+        const failTotalTokens = analysisExecs.reduce((sum, e) => sum + (e.totalTokens ?? 0), 0);
+        const failTotalCostUsd = Number(
+          analysisExecs.reduce((sum, e) => sum + (e.estimatedCostUsd ?? 0), 0).toFixed(6)
+        );
+        const baseFailMetrics = WorkflowManager.computeMetrics(ctx.nodes, workflowStartMs);
+        const workflow = (await db.updateById('workflows', workflowId, {
+          metrics: {
+            ...baseFailMetrics,
+            totalTokens: failTotalTokens || baseFailMetrics.totalTokens,
+            estimatedCostUsd: failTotalCostUsd || baseFailMetrics.estimatedCostUsd,
+          },
+        }))!;
         emitEvent('error', {
           error: userErrorMessage,
           analysis: analysis!,

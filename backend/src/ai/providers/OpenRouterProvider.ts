@@ -4,6 +4,7 @@ import {
   AIRequestPayload,
   AIResponsePayload,
   classifyHttpError,
+  classifyHttpStatusToHealth,
   ProviderAdapter,
 } from './ProviderAdapter.ts';
 
@@ -43,11 +44,12 @@ export class OpenRouterProvider implements ProviderAdapter {
       });
       const latencyMs = Date.now() - start;
       if (!res.ok) {
+        const errText = await res.text().catch(() => '');
         return {
           provider: this.id,
           configured: true,
           healthy: false,
-          status: 'ERROR' as const,
+          status: classifyHttpStatusToHealth(res.status, errText),
           latencyMs,
           message: `OpenRouter returned HTTP ${res.status}`,
         };

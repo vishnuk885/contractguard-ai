@@ -1,0 +1,1412 @@
+# CONTRACTGUARDAI
+## FINAL MASTER PROMPT – COMPLETE APPLICATION DEVELOPMENT, ARCHITECTURE, RBAC, ERROR FIXING, TESTING AND DEPLOYMENT
+
+---
+
+# 1. PROJECT OVERVIEW
+
+Project Name: ContractGuardAI
+
+Tagline: Understand Contracts. Detect Risks. Make Confident Decisions.
+
+Project Type: AI-Powered Contract Analysis, Risk Detection, Evidence Verification, Legal Review and Governance Platform.
+
+Your task is to complete, improve, stabilize and prepare my EXISTING ContractGuardAI application for deployment.
+
+This is an existing project with previous implementation work. You must continue from its current state.
+
+Do not start a new project.
+
+Do not unnecessarily replace the existing application.
+
+Your responsibility is to deliver a professional, fully integrated, secure and functional application with:
+
+- Clean project architecture.
+- Simple and organized folders.
+- Properly separated frontend and backend.
+- Centralized authentication.
+- Exactly three RBAC roles.
+- Functional role-specific dashboards.
+- Contract management.
+- AI-powered contract analysis.
+- NLP and document processing.
+- Embeddings and RAG.
+- Multi-model AI orchestration.
+- Risk assessment.
+- Evidence verification.
+- Review and approval workflows.
+- Reports and analytics.
+- Usage and billing.
+- Audit logging.
+- Security.
+- Testing.
+- Deployment readiness.
+
+The final application must work as one integrated system.
+
+---
+
+# 2. CRITICAL DEVELOPMENT INSTRUCTIONS
+
+Follow these rules throughout development.
+
+1. Inspect the complete existing repository before modifying it.
+2. Preserve all existing working features.
+3. Continue previous implementation rather than starting again.
+4. Do not delete existing functionality unnecessarily.
+5. Do not create duplicate pages, components, APIs or services.
+6. Do not introduce unnecessarily complex architecture.
+7. Do not create excessive folders or tiny files without a genuine purpose.
+8. Keep related functionality together.
+9. Use reusable components where appropriate.
+10. Maintain consistent naming conventions.
+11. Maintain frontend, backend and database consistency.
+12. Fix root causes of existing errors.
+13. Avoid hardcoded dashboard statistics and fake data.
+14. Avoid placeholder buttons and non-functional forms.
+15. Do not expose API keys or credentials.
+16. Do not introduce unnecessary dependencies.
+17. Do not break existing integrations.
+18. Test all important functionality.
+19. Do not claim a feature is complete unless it has been verified.
+20. Document unfinished features and external configuration requirements honestly.
+
+If a current implementation is already working correctly, preserve it.
+
+---
+
+# 3. PHASE ONE – COMPLETE PROJECT AUDIT
+
+Inspect the entire existing project.
+
+Check:
+
+- Frontend.
+- Backend.
+- Shared code.
+- Database.
+- Authentication.
+- RBAC.
+- API routes.
+- Controllers.
+- Services.
+- AI integrations.
+- RAG.
+- Document processing.
+- Contract management.
+- Risk assessment.
+- Verification.
+- Review workflows.
+- Reports.
+- Usage tracking.
+- Billing.
+- Audit logs.
+- Environment variables.
+- Build configuration.
+- Docker configuration.
+- GitHub Actions workflows.
+- Existing tests.
+
+Previously modified files include:
+
+- shared/rbac.ts
+- backend/src/routes/apiRouter.ts
+- shared/schemas.ts
+- frontend/src/contexts/AuthContext.tsx
+- backend/src/services/ragAssistantService.ts
+
+Inspect these files carefully because the previous Gemini execution was interrupted.
+
+Identify:
+
+1. Completed functionality.
+2. Partially completed functionality.
+3. Missing functionality.
+4. Broken functionality.
+5. Integration errors.
+6. Duplicate implementations.
+7. Database inconsistencies.
+8. Security problems.
+9. Build errors.
+10. Deployment problems.
+
+After the audit, continue implementation. Do not stop after reporting problems.
+
+---
+
+# 4. PHASE TWO – CLEAN AND SIMPLE PROJECT ARCHITECTURE
+
+Create or improve a well-organized project structure.
+
+The architecture must be simple, understandable, maintainable and suitable for a real-world full-stack application.
+
+Do not create unnecessarily complicated enterprise folder structures.
+
+Use the following as the TARGET logical architecture.
+
+IMPORTANT: First inspect the existing repository. Adapt this structure to the actual technologies and files already present. Do not move files unnecessarily if the current structure is already good.
+
+## Recommended Project Structure
+
+```text
+ContractGuardAI/
+│
+├── frontend/
+│   ├── public/
+│   │   ├── images/
+│   │   ├── icons/
+│   │   └── logo/
+│   │
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── App.tsx
+│   │   │   ├── router.tsx
+│   │   │   └── providers.tsx
+│   │   │
+│   │   ├── components/
+│   │   │   ├── common/
+│   │   │   ├── ui/
+│   │   │   └── charts/
+│   │   │
+│   │   ├── layouts/
+│   │   │   ├── UserLayout.tsx
+│   │   │   ├── ReviewerLayout.tsx
+│   │   │   └── AdminLayout.tsx
+│   │   │
+│   │   ├── pages/
+│   │   │   ├── auth/
+│   │   │   ├── user/
+│   │   │   ├── reviewer/
+│   │   │   └── admin/
+│   │   │
+│   │   ├── contexts/
+│   │   │   └── AuthContext.tsx
+│   │   │
+│   │   ├── services/
+│   │   │   ├── api.ts
+│   │   │   ├── authService.ts
+│   │   │   └── contractService.ts
+│   │   │
+│   │   ├── hooks/
+│   │   ├── types/
+│   │   ├── utils/
+│   │   ├── assets/
+│   │   ├── i18n/
+│   │   └── styles/
+│   │
+│   ├── package.json
+│   └── vite.config.ts
+│
+├── backend/
+│   ├── src/
+│   │   ├── config/
+│   │   │   ├── database.ts
+│   │   │   └── environment.ts
+│   │   │
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── services/
+│   │   │
+│   │   ├── ai/
+│   │   │   ├── providers/
+│   │   │   ├── modelRouter.ts
+│   │   │   └── verification.ts
+│   │   │
+│   │   ├── document/
+│   │   │   ├── extraction.ts
+│   │   │   └── processing.ts
+│   │   │
+│   │   ├── rag/
+│   │   │   ├── embeddings.ts
+│   │   │   └── retrieval.ts
+│   │   │
+│   │   ├── utils/
+│   │   └── server.ts
+│   │
+│   └── package.json
+│
+├── shared/
+│   ├── rbac.ts
+│   ├── schemas.ts
+│   └── types.ts
+│
+├── tests/
+│   ├── auth/
+│   ├── rbac/
+│   ├── api/
+│   └── integration/
+│
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── API.md
+│   └── SETUP.md
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── docker-compose.yml
+├── .env.example
+├── .gitignore
+├── .dockerignore
+├── README.md
+└── package.json
+```
+
+## Architecture Rules
+
+### Frontend
+
+The frontend should contain:
+
+- Application entry point.
+- Routing.
+- Authentication context.
+- Reusable UI components.
+- Role-specific layouts.
+- Role-specific pages.
+- API integration.
+- Forms.
+- Charts.
+- Styling.
+- Language support.
+
+### Backend
+
+The backend should contain:
+
+- Server configuration.
+- Database connection.
+- Models.
+- API routes.
+- Controllers.
+- Authentication middleware.
+- Authorization middleware.
+- Business logic.
+- AI integrations.
+- Document processing.
+- RAG functionality.
+- Validation and utility functions.
+
+### Shared
+
+The shared folder should contain common definitions used by the frontend and backend:
+
+- Roles.
+- Permissions.
+- Shared schemas.
+- Common types.
+
+Avoid duplicate role definitions.
+
+### Tests
+
+Organize tests by functionality, not by creating unnecessary folder levels.
+
+### Documentation
+
+Maintain short and useful documentation describing:
+
+- Architecture.
+- Installation.
+- Environment configuration.
+- API usage.
+- Deployment.
+
+## Architecture Success Criteria
+
+The final architecture must:
+
+1. Be easy to understand.
+2. Have clear frontend/backend separation.
+3. Avoid unnecessary nesting.
+4. Avoid duplicate files.
+5. Use meaningful file names.
+6. Keep related code together.
+7. Support all three roles.
+8. Support existing AI functionality.
+9. Be easy to debug.
+10. Be maintainable for future development.
+
+Do not force this exact structure if doing so would break the existing project. Prefer the simplest architecture that correctly supports the current application.
+
+---
+
+# 5. PHASE THREE – THREE-ROLE RBAC
+
+There must be exactly THREE roles.
+
+Do not create a fourth role or Super Admin.
+
+## ROLE 1: STANDARD_USER
+
+Dashboard:
+
+`/user/dashboard`
+
+Sidebar:
+
+1. Overview Dashboard
+2. My Contracts
+3. Upload & Analyze
+4. ContractGuard AI Assistant
+5. My Reports
+6. Usage & Costs
+7. Billing & Plans
+8. Profile & Settings
+
+Permissions:
+
+- Manage own contracts.
+- Upload documents.
+- Analyze contracts.
+- Use AI Assistant.
+- View Contract Workspace.
+- View findings and evidence.
+- Generate authorized reports.
+- View own usage.
+- Manage own profile.
+- Manage own subscription where permitted.
+
+Restrictions:
+
+- Cannot manage organization members.
+- Cannot assign roles.
+- Cannot access organization administration.
+- Cannot view unauthorized contracts.
+- Cannot perform reviewer-only approvals.
+
+## ROLE 2: LEGAL_REVIEWER
+
+Dashboard:
+
+`/reviewer/dashboard`
+
+Sidebar:
+
+1. Reviewer Dashboard
+2. Assigned Contracts
+3. Contract Workspace
+4. Verification Center
+5. Review & Approvals
+6. Risk Assessment
+7. Review Reports
+8. Usage & Costs
+9. Profile & Settings
+
+Permissions:
+
+- View assigned contracts.
+- Review contract findings.
+- Verify evidence.
+- Approve or reject findings where permitted.
+- Add review comments.
+- Request clarification.
+- Escalate issues.
+- View review history.
+- Generate authorized review reports.
+- View own usage.
+
+Restrictions:
+
+- Cannot access unassigned private contracts.
+- Cannot manage organization members.
+- Cannot assign organization roles.
+- Cannot manage organization billing.
+- Cannot access another organization's data.
+
+## ROLE 3: ORGANIZATION_ADMIN
+
+Dashboard:
+
+`/admin/dashboard`
+
+Sidebar:
+
+1. Organization Dashboard
+2. All Organization Contracts
+3. Upload & Analyze
+4. ContractGuard AI Assistant
+5. Review & Approvals
+6. Member Management
+7. Role & Permission Management
+8. Model Registry
+9. Model Comparison
+10. Evaluation Lab
+11. Workflow Trace
+12. Reports & Analytics
+13. Usage & Costs
+14. Billing & Plans
+15. Audit Logs
+16. Organization Settings
+17. Profile & Settings
+
+Permissions:
+
+- View organization contracts.
+- Upload and analyze contracts.
+- Assign reviewers.
+- Manage organization members.
+- Invite members.
+- Deactivate members.
+- Assign permitted roles.
+- Manage organization permissions.
+- Monitor reviews.
+- View organization reports.
+- View organization usage and costs.
+- Manage organization billing where authorized.
+- Access governance modules.
+- View audit logs.
+- Manage organization settings.
+
+Restrictions:
+
+- Cannot access other organizations.
+- Cannot bypass backend security.
+- Cannot grant permissions beyond authorized administrative scope.
+
+---
+
+# 6. PHASE FOUR – AUTHENTICATION
+
+Implement:
+
+- Registration.
+- Login.
+- Logout.
+- Forgot password.
+- Reset password.
+- Session management.
+- Secure password hashing.
+- Session expiration.
+- Role identification.
+- Protected routes.
+- Backend authentication.
+
+Login portals:
+
+- Standard User Login.
+- Legal Reviewer Login.
+- Organization Admin Login.
+
+After successful login:
+
+- STANDARD_USER → `/user/dashboard`
+- LEGAL_REVIEWER → `/reviewer/dashboard`
+- ORGANIZATION_ADMIN → `/admin/dashboard`
+
+All login portals must use the same centralized backend authentication service.
+
+Security requirements:
+
+- Public registration creates STANDARD_USER accounts only.
+- Reviewer and Admin roles are assigned through authorized provisioning.
+- The backend must retrieve the actual role from trusted database records.
+- Never trust frontend role values.
+- Never trust localStorage for authorization.
+- Prevent privilege escalation.
+- Revoke or refresh sessions after important role changes.
+
+---
+
+# 7. PHASE FIVE – PERMISSION MANAGEMENT
+
+Implement centralized permissions.
+
+Examples:
+
+```text
+dashboard.view_own
+dashboard.view_assigned
+dashboard.view_organization
+
+contracts.view_own
+contracts.view_assigned
+contracts.view_organization
+contracts.upload
+contracts.analyze
+
+assistant.use
+
+reviews.view_assigned
+reviews.assign
+reviews.approve
+reviews.reject
+reviews.escalate
+
+reports.view_own
+reports.view_assigned
+reports.view_organization
+reports.export
+
+usage.view_own
+usage.view_assigned
+usage.view_organization
+
+members.view
+members.invite
+members.update
+members.deactivate
+
+roles.view
+roles.assign
+
+audit.view_organization
+
+billing.view_own
+billing.view_organization
+billing.manage
+
+settings.manage_organization
+```
+
+Implement:
+
+- Centralized permission definitions.
+- Protected routes.
+- Permission-based navigation.
+- Frontend permission guards.
+- Backend authorization middleware.
+- Organization access validation.
+- Contract ownership checks.
+- Reviewer assignment checks.
+
+Backend authorization is mandatory.
+
+HTTP responses:
+
+- 401: Not authenticated.
+- 403: Not authorized.
+
+Use default-deny authorization.
+
+---
+
+# 8. PHASE SIX – ROLE-SPECIFIC DASHBOARDS
+
+Integrate the three dashboards into the existing application.
+
+Requirements:
+
+- Correct dashboard for each role.
+- Correct sidebar for each role.
+- Correct pages for each role.
+- Correct actions for each role.
+- Correct data scope.
+- Functional dashboard cards.
+- Functional search and filters.
+- Functional navigation.
+- Responsive layouts.
+- Loading states.
+- Error states.
+- Empty states.
+- Form validation.
+
+Do not create duplicate versions of existing modules.
+
+Reuse common components while enforcing appropriate permissions.
+
+---
+
+# 9. PHASE SEVEN – CONTRACT MANAGEMENT
+
+Ensure:
+
+- Contract upload.
+- File validation.
+- Contract listing.
+- Contract search.
+- Contract filtering.
+- Contract details.
+- Contract metadata.
+- Contract Workspace.
+- Contract version handling where supported.
+- Reviewer assignment.
+- Processing status.
+- Analysis history.
+- Secure downloads.
+- Authorized report generation.
+
+Use actual backend and database operations.
+
+Do not use hardcoded contract records as permanent application data.
+
+---
+
+# 10. PHASE EIGHT – NLP AND DOCUMENT PROCESSING
+
+Implement the document-processing workflow:
+
+1. Upload document.
+2. Validate document.
+3. Extract text.
+4. Identify headings and sections.
+5. Preserve page references.
+6. Detect language.
+7. Identify important entities.
+8. Extract contract clauses.
+9. Identify obligations.
+10. Identify dates and monetary values.
+11. Identify conditions and exceptions.
+12. Save structured results.
+
+Support the document formats actually supported by the existing extraction libraries, such as PDF, DOCX and TXT.
+
+Identify important clauses:
+
+- Payment.
+- Confidentiality.
+- Data Protection.
+- Intellectual Property.
+- Indemnification.
+- Limitation of Liability.
+- Termination.
+- Renewal.
+- Warranties.
+- Dispute Resolution.
+- Governing Law.
+- Force Majeure.
+- Security.
+- Audit Rights.
+
+Preserve legal meaning and original source references.
+
+---
+
+# 11. PHASE NINE – EMBEDDINGS AND RAG
+
+Enhance the existing RAG implementation.
+
+Do not create duplicate RAG services.
+
+Workflow:
+
+1. Receive question.
+2. Authenticate user.
+3. Identify organization.
+4. Identify contract scope.
+5. Classify query.
+6. Apply permissions.
+7. Generate embeddings where needed.
+8. Retrieve relevant content.
+9. Rank relevant passages.
+10. Generate grounded AI response.
+11. Verify evidence.
+12. Return answer.
+
+Support:
+
+- General knowledge questions.
+- Single-contract questions.
+- Portfolio questions.
+- Authorized cross-contract comparisons.
+- Follow-up questions.
+
+General questions should not unnecessarily retrieve contract data.
+
+Never retrieve unauthorized contracts.
+
+Never fabricate quotations, clauses or page references.
+
+---
+
+# 12. PHASE TEN – AI PROVIDERS AND MULTI-MODEL ORCHESTRATION
+
+Integrate the existing providers:
+
+- Groq Cloud.
+- Google Gemini.
+- OpenRouter.
+- Ollama Local.
+
+Implement:
+
+- Model Registry.
+- Provider health checks.
+- Model selection.
+- Model routing.
+- Fallback.
+- Retry.
+- Timeout.
+- Rate-limit handling.
+- Token tracking.
+- Usage tracking.
+- Cost estimation.
+- Execution history.
+
+Provider statuses:
+
+- Configured.
+- Healthy.
+- Unavailable.
+- Rate Limited.
+- Authentication Failed.
+- Model Unavailable.
+
+Never show an unavailable model as healthy.
+
+For important findings, implement multi-model verification:
+
+1. Primary model produces findings.
+2. Evidence validator checks findings.
+3. Independent model verifies important fields.
+4. Compare results.
+5. Handle disagreement.
+6. Send uncertain cases for human review.
+
+Record the actual model used.
+
+Do not silently substitute providers.
+
+---
+
+# 13. PHASE ELEVEN – RISK ASSESSMENT
+
+Identify potential:
+
+- Legal risks.
+- Financial risks.
+- Compliance risks.
+- Privacy risks.
+- Security risks.
+- Operational risks.
+- Contractual risks.
+
+Severity:
+
+- Critical.
+- High.
+- Medium.
+- Low.
+- Informational.
+
+Each finding should contain:
+
+- Title.
+- Category.
+- Severity.
+- Explanation.
+- Affected party.
+- Source quotation.
+- Section reference.
+- Page reference.
+- Potential impact.
+- Recommendation.
+- Verification status.
+
+Unsupported findings must not be represented as verified risks.
+
+---
+
+# 14. PHASE TWELVE – VERIFICATION AND REVIEW
+
+Implement:
+
+AI Analysis → Evidence Validation → Reviewer Assignment → Review → Approval / Rejection / Clarification → Audit Log → Final Report.
+
+Features:
+
+- Reviewer assignments.
+- Evidence inspection.
+- Comments.
+- Approval.
+- Rejection.
+- Clarification requests.
+- Escalation.
+- Review history.
+- Reviewer identity.
+- Timestamps.
+- Valid state transitions.
+
+All operations must be persisted in the database.
+
+---
+
+# 15. PHASE THIRTEEN – MULTILINGUAL SUPPORT
+
+Maintain separate settings for:
+
+1. Application language.
+2. Original contract language.
+3. AI response language.
+
+Intended languages:
+
+English, Spanish, French, German, Arabic, Chinese, Japanese, Hindi, Telugu, Tamil, Kannada, Malayalam, Bengali, Marathi and Punjabi.
+
+Requirements:
+
+- Language detection.
+- Translation support.
+- Consistent response language.
+- Arabic RTL.
+- Preserved original legal quotations.
+- Correct language in AI follow-up suggestions.
+
+Verify language support before claiming it is complete.
+
+---
+
+# 16. PHASE FOURTEEN – DATABASE
+
+Inspect and improve the existing MongoDB implementation.
+
+Maintain suitable models and collections for:
+
+- Users.
+- Organizations.
+- Memberships.
+- Roles.
+- Contracts.
+- Contract versions.
+- Extracted clauses.
+- Embeddings.
+- AI conversations.
+- AI executions.
+- Model configurations.
+- Risk findings.
+- Reviewer assignments.
+- Verification records.
+- Review decisions.
+- Reports.
+- Usage events.
+- Subscriptions.
+- Payments.
+- Audit logs.
+
+Requirements:
+
+- Proper validation.
+- Correct organization references.
+- Correct ownership references.
+- Appropriate indexes.
+- Secure database queries.
+- Duplicate prevention.
+- Safe handling of legacy records.
+
+Do not allow cross-organization data leakage.
+
+---
+
+# 17. PHASE FIFTEEN – USAGE AND BILLING
+
+Implement role-specific Usage & Costs.
+
+Standard User:
+
+- Own uploads.
+- Own analyses.
+- Own AI messages.
+- Own token consumption.
+- Estimated costs.
+- Storage usage.
+
+Legal Reviewer:
+
+- Own review activity.
+- Own AI usage.
+- Own token consumption.
+- Estimated processing costs.
+
+Organization Admin:
+
+- Organization usage.
+- Member usage.
+- Contract processing.
+- AI token consumption.
+- Provider costs.
+- Storage.
+- Subscription and quota.
+
+If Razorpay is already integrated, verify:
+
+- Order creation.
+- Checkout.
+- Payment signature verification.
+- Webhook verification.
+- Idempotency.
+- Subscription activation.
+- Renewal.
+- Cancellation.
+- Expiration.
+- Payment failures.
+
+Environment variable names:
+
+```env
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+```
+
+Never expose secret values in frontend code.
+
+Do not fabricate payment success.
+
+---
+
+# 18. PHASE SIXTEEN – SECURITY AND AUDIT LOGGING
+
+Implement:
+
+- Password hashing.
+- Secure sessions.
+- Backend authorization.
+- Organization isolation.
+- Contract ownership validation.
+- Reviewer assignment validation.
+- Input validation.
+- XSS protection.
+- CSRF protection where applicable.
+- Secure CORS.
+- Rate limiting.
+- Secure file handling.
+- API key protection.
+- AI prompt injection protection.
+- Audit logging.
+
+Record important activities:
+
+- Login.
+- Logout.
+- Failed login.
+- Upload.
+- Analysis.
+- Export.
+- Role changes.
+- Member changes.
+- Review assignment.
+- Approval.
+- Rejection.
+- Billing changes.
+- Organization setting changes.
+
+Do not log passwords, secrets or unnecessary contract contents.
+
+---
+
+# 19. PHASE SEVENTEEN – UI/UX IMPROVEMENT
+
+Preserve the ContractGuardAI identity and existing working design.
+
+Improve:
+
+- Dashboard consistency.
+- Navigation.
+- Typography.
+- Color palette.
+- Layout.
+- Forms.
+- Tables.
+- Charts.
+- Search.
+- Filters.
+- Notifications.
+- Loading states.
+- Error messages.
+- Empty states.
+- Responsive design.
+- Accessibility.
+- Animations.
+
+All buttons, links, forms and actions must have meaningful functionality.
+
+Avoid generic placeholder pages.
+
+Do not unnecessarily redesign existing working pages.
+
+---
+
+# 20. PHASE EIGHTEEN – ERROR FIXING AND TESTING
+
+This is mandatory.
+
+Inspect and fix:
+
+- TypeScript errors.
+- JavaScript errors.
+- Dependency conflicts.
+- Missing imports.
+- Invalid routes.
+- API failures.
+- Authentication failures.
+- Authorization failures.
+- Database errors.
+- Broken forms.
+- RAG errors.
+- Provider integration errors.
+- Build failures.
+- Deployment configuration errors.
+
+Run:
+
+### Frontend
+
+- Production build.
+- Type checking.
+- Linting.
+- Route tests.
+- Authentication tests.
+- Component tests.
+
+### Backend
+
+- API tests.
+- Authentication tests.
+- Authorization tests.
+- Database tests.
+- RAG tests.
+- AI provider tests.
+- Review workflow tests.
+- Payment tests where configured.
+
+### Security
+
+Verify:
+
+- Standard User cannot access Admin APIs.
+- Reviewer cannot access unassigned contracts.
+- Organization Admin cannot access another organization.
+- Users cannot change their own roles.
+- Frontend restrictions cannot be bypassed through direct API requests.
+- AI retrieval cannot expose unauthorized documents.
+
+### Role-wise end-to-end tests
+
+Test complete workflows for all three roles.
+
+Do not report tests as successful unless they were actually executed.
+
+If an external API key or service is missing, report the blocked test instead of inventing success.
+
+---
+
+# 21. PHASE NINETEEN – DOCKER AND CI/CD
+
+Inspect the current infrastructure.
+
+Where appropriate, maintain:
+
+- Frontend Dockerfile.
+- Backend Dockerfile.
+- Docker Compose.
+- Environment configuration.
+- Health checks.
+- Persistent storage.
+- Non-root container execution.
+- `.dockerignore`.
+
+GitHub Actions YAML should support:
+
+1. Dependency installation.
+2. Linting.
+3. Type checking.
+4. Testing.
+5. Production builds.
+6. Docker builds where configured.
+7. Security checks where configured.
+8. Deployment where configured.
+
+Use the actual package directories and lockfiles.
+
+Do not introduce dependency conflicts or unnecessary infrastructure.
+
+---
+
+# 22. PHASE TWENTY – DEPLOYMENT READINESS
+
+Prepare the existing application for production deployment.
+
+Verify:
+
+- Frontend production build.
+- Backend production build.
+- Database connectivity.
+- Environment variables.
+- API URL.
+- CORS.
+- Secure authentication.
+- File storage.
+- AI providers.
+- Payment configuration.
+- Health checks.
+- Error handling.
+- Database indexes.
+- Docker configuration where used.
+- CI/CD configuration.
+
+Create or update `.env.example` with variable names and safe placeholders only.
+
+Never expose real secrets.
+
+If credentials are missing, identify them clearly.
+
+Do not claim successful deployment unless it has actually been completed.
+
+---
+
+# 23. PHASE TWENTY-ONE – COMPLETE ROLE-WISE DEMONSTRATION
+
+Test the following workflows.
+
+## STANDARD_USER
+
+1. Register.
+2. Log in.
+3. Open dashboard.
+4. Upload contract.
+5. Analyze contract.
+6. View clauses.
+7. View risks.
+8. Ask AI questions.
+9. Open Contract Workspace.
+10. Generate reports.
+11. View usage.
+12. Open billing.
+13. Attempt unauthorized Admin access.
+14. Log out.
+
+## LEGAL_REVIEWER
+
+1. Log in.
+2. Open reviewer dashboard.
+3. View assigned contracts.
+4. Open Contract Workspace.
+5. Inspect findings.
+6. Verify evidence.
+7. Approve a finding.
+8. Reject a finding with a reason.
+9. Request clarification.
+10. View review history.
+11. View reports.
+12. View usage.
+13. Attempt unauthorized contract access.
+14. Log out.
+
+## ORGANIZATION_ADMIN
+
+1. Log in.
+2. Open organization dashboard.
+3. View organization contracts.
+4. Upload and analyze contract.
+5. Open Member Management.
+6. Invite member.
+7. Assign reviewer role.
+8. Assign a contract to reviewer.
+9. Monitor review progress.
+10. Open Role & Permission Management.
+11. Open Model Registry.
+12. Open Model Comparison.
+13. Open Evaluation Lab.
+14. Open Workflow Trace.
+15. View Reports & Analytics.
+16. View Usage & Costs.
+17. Open Billing & Plans.
+18. View Audit Logs.
+19. Open Organization Settings.
+20. Attempt access to another organization.
+21. Confirm access is denied.
+22. Log out.
+
+All demonstrations must use real backend functionality and persisted data.
+
+---
+
+# 24. FINAL PROJECT DOCUMENTATION
+
+Maintain these documents:
+
+### README.md
+
+Include:
+
+- Project introduction.
+- Main features.
+- Technology stack.
+- Installation instructions.
+- Environment setup.
+- Development commands.
+- Build commands.
+- Deployment instructions.
+
+### ARCHITECTURE.md
+
+Include:
+
+- Project folder structure.
+- Frontend architecture.
+- Backend architecture.
+- Database architecture.
+- AI architecture.
+- Authentication and RBAC.
+- End-to-end workflow.
+
+### API.md
+
+Include:
+
+- API endpoints.
+- Authentication requirements.
+- Permissions.
+- Request and response formats.
+
+### SETUP.md
+
+Include:
+
+- Prerequisites.
+- Installation.
+- Configuration.
+- Database setup.
+- AI provider setup.
+- Running frontend and backend.
+
+Keep documentation accurate and synchronized with the actual implementation.
+
+---
+
+# 25. FINAL DELIVERY REPORT
+
+After implementation, provide:
+
+1. Project audit summary.
+2. Final folder architecture.
+3. Files created.
+4. Files modified.
+5. Files removed, with reasons.
+6. Authentication implementation.
+7. Three-role RBAC implementation.
+8. Role-wise dashboard functionality.
+9. Backend authorization.
+10. Database changes.
+11. AI integration changes.
+12. RAG functionality.
+13. Risk assessment.
+14. Verification and review workflows.
+15. Security improvements.
+16. Error corrections.
+17. Actual test results.
+18. Production build results.
+19. Docker and CI/CD status.
+20. Deployment status.
+21. Missing external configurations.
+22. Remaining limitations.
+
+Clearly distinguish:
+
+- Completed.
+- Tested and passed.
+- Failed.
+- Blocked.
+- Not implemented.
+
+---
+
+# 26. EXECUTION STRATEGY
+
+Implement in manageable phases.
+
+Recommended order:
+
+1. Existing project audit.
+2. Architecture cleanup.
+3. Authentication.
+4. RBAC.
+5. Role-specific dashboards.
+6. Backend authorization.
+7. Database integration.
+8. Contract management.
+9. Document processing.
+10. NLP.
+11. RAG.
+12. AI orchestration.
+13. Risk assessment.
+14. Verification and review.
+15. Multilingual support.
+16. Usage and billing.
+17. Security.
+18. UI/UX.
+19. Testing.
+20. Docker and CI/CD.
+21. Deployment readiness.
+22. Final verification.
+
+After every phase:
+
+- Save changes.
+- Check imports.
+- Check routes.
+- Check dependencies.
+- Check database compatibility.
+- Run relevant tests.
+- Fix errors.
+- Verify connected modules.
+
+If Gemini's usage limit is reached:
+
+1. Save all completed changes.
+2. Report completed phases.
+3. Report modified files.
+4. Report unfinished work.
+5. Report current errors.
+6. Identify the exact next step.
+
+When execution resumes, inspect the saved project and continue from the actual current state.
+
+Never unnecessarily repeat completed work.
+
+---
+
+# FINAL SUCCESS CRITERIA
+
+ContractGuardAI is complete only when:
+
+- The project architecture is clean and understandable.
+- Frontend and backend are properly organized.
+- Exactly three roles are implemented.
+- Authentication works.
+- Role-based dashboards work.
+- Backend authorization works.
+- Organization isolation works.
+- Contract upload works.
+- Contract analysis works.
+- AI Assistant works.
+- RAG retrieves authorized evidence.
+- Risk findings are generated and verified.
+- Review and approval workflows work.
+- Reports work.
+- Usage tracking works.
+- Billing works when configured.
+- Audit logs work.
+- Existing functionality is preserved.
+- Critical security checks pass.
+- Production builds succeed.
+- Available automated tests pass.
+- Deployment configuration is verified.
+- Remaining limitations are documented.
+
+## FINAL COMMAND
+
+Complete and stabilize my existing ContractGuardAI application.
+
+Build a clean, simple, well-organized architecture without unnecessary folders or files.
+
+Implement all three roles with correct permissions and functional dashboards.
+
+Fix existing errors rather than hiding them.
+
+Connect frontend, backend, database and AI services correctly.
+
+Ensure that every important feature works with real application data.
+
+Do not generate a new project.
+
+Do not replace working functionality.
+
+Do not leave dummy buttons, placeholder workflows or fake statistics.
+
+Do not claim successful testing or deployment without verification.
+
+The final result must be a professional, secure, maintainable, fully integrated and deployment-ready ContractGuardAI application.

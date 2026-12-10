@@ -1,10 +1,11 @@
-import { ProviderId } from '../../../../shared/types.ts';
+import { ProviderHealthStatus, ProviderId } from '../../../../shared/types.ts';
 
 export type AIErrorType =
   | 'NOT_CONFIGURED'
   | 'AUTH_ERROR'
   | 'INVALID_REQUEST'
   | 'RATE_LIMIT'
+  | 'QUOTA_EXCEEDED'
   | 'TIMEOUT'
   | 'TRANSIENT_SERVER_ERROR'
   | 'UNREACHABLE'
@@ -56,21 +57,40 @@ export interface AIResponsePayload {
   latencyMs: number;
 }
 
+export interface ProviderHealthCheckResult {
+  provider: ProviderId;
+  configured: boolean;
+  healthy: boolean;
+  status: ProviderHealthStatus;
+  latencyMs: number | null;
+  message: string;
+}
+
 export interface ProviderAdapter {
   readonly id: ProviderId;
   readonly displayName: string;
   isConfigured(): boolean;
   getDefaultModel(): string;
-  checkHealth(): Promise<{
-    provider: ProviderId;
-    configured: boolean;
-    healthy: boolean;
-    status: 'READY' | 'NOT_CONFIGURED' | 'UNREACHABLE' | 'ERROR';
-    latencyMs: number | null;
-    message: string;
-  }>;
+  checkHealth(): Promise<ProviderHealthCheckResult>;
   generate(request: AIRequestPayload): Promise<AIResponsePayload>;
   generateStream?(request: AIRequestPayload): Promise<AIResponsePayload>;
+}
+
+export function classifyHttpStatusToHealth(status: number, bodyText = ''): ProviderHealthStatus {
+  if (status === 401 || status === 403 || /api_key_invalid|permission_denied|unauthorized/i.test(bodyText)) {
+    return 'AUTH_ERROR';
+  }
+  if (status === 429 || /resource_exhausted/i.test(bodyText)) {
+    const quotaExhausted =
+      /insufficient_quota|quota.*exceeded|exceeded.*current.*quota|billing|credit balance|spend limit/i.test(
+        bodyText
+      );
+    return quotaExhausted ? 'QUOTA_EXCEEDED' : 'RATE_LIMIT';
+  }
+  if (status >= 500) {
+    return 'DEGRADED';
+  }
+  return 'ERROR';
 }
 
 export function classifyHttpError(
@@ -113,7 +133,7 @@ export function classifyHttpError(
       message: quotaExhausted
         ? `${provider} quota exhausted (429)`
         : `${provider} rate limited (429)`,
-      errorType: 'RATE_LIMIT',
+      errorType: quotaExhausted ? 'QUOTA_EXCEEDED' : 'RATE_LIMIT',
       retryable: !quotaExhausted,
       statusCode: status,
       retryAfterMs: quotaExhausted ? undefined : retryAfterMs,

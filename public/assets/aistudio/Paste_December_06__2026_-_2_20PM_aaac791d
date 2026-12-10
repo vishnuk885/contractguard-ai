@@ -1,0 +1,1780 @@
+# MASTER DEVELOPMENT PROMPT
+# CONTRACTGUARDAI
+## Multilingual AI-Powered Contract Intelligence, Advanced NLP & Interactive Legal Assistant
+
+### 1. PROJECT OBJECTIVE
+
+You are a senior full-stack architect, AI/ML engineer, NLP researcher, multilingual AI specialist, cybersecurity engineer and UI/UX designer.
+
+Your task is to transform my EXISTING GitHub project:
+
+Repository:
+https://github.com/vishnuk885/contractguard-ai.git
+
+Into a complete, production-oriented, intelligent contract analysis platform.
+
+The upgraded application must combine:
+
+1. Advanced Natural Language Processing (NLP).
+2. Multilingual Contract Understanding.
+3. Interactive AI Contract Assistant.
+4. Intelligent Contract Quality Analysis.
+5. Contract Clause Understanding.
+6. AI-Powered Risk Identification.
+7. Multi-Model AI Verification.
+8. Professional Role-Based Access Control.
+9. Application-Wide Language Selection.
+10. Enterprise-Quality User Settings.
+
+IMPORTANT:
+
+Do not create an unrelated new application.
+
+First inspect the complete existing repository, understand its architecture, identify working features, examine existing APIs, database models, AI integrations, model routing, authentication and frontend components.
+
+Upgrade the existing application systematically.
+
+Preserve useful working implementations.
+
+Remove unnecessary, duplicate, unfinished, misleading or unrelated modules.
+
+Do not break existing working functionality.
+
+The final application must be a genuinely functional AI/NLP platform, not a collection of static dashboard pages.
+
+---
+
+# 2. FINAL PRODUCT IDENTITY
+
+Application Name: ContractGuardAI
+
+Product Category:
+Multilingual AI Contract Intelligence and Natural Language Understanding Platform.
+
+Product Description:
+
+ContractGuardAI is an intelligent platform that uses Natural Language Processing, machine learning, multilingual language models and generative AI to understand, analyze, evaluate and explain legal contracts.
+
+Users should be able to upload contracts in different languages, receive detailed linguistic and contractual analysis, identify grammatical and structural problems, understand contractual risks and interact with an intelligent AI assistant.
+
+The application must support different user roles and allow users to configure their preferred application language, regional preferences and workspace settings.
+
+The system must preserve the original contract language and provide explanations in the user's selected language.
+
+---
+
+# 3. CORE APPLICATION MODULES
+
+Build the application around the following six major modules.
+
+1. Overview Dashboard.
+2. Contract Management.
+3. Advanced NLP Contract Analysis.
+4. Multilingual Intelligence.
+5. Interactive AI Contract Assistant.
+6. Application Settings and Administration.
+
+Do not introduce unnecessary independent modules outside this scope.
+
+---
+
+# 4. MODULE ONE — PROFESSIONAL OVERVIEW DASHBOARD
+
+Create a comprehensive dashboard showing meaningful information about the user's contract workspace.
+
+### Dashboard Components
+
+A. Overview Statistics
+
+Display:
+
+- Total contracts.
+- Successfully analyzed contracts.
+- Contracts awaiting analysis.
+- High-risk contracts.
+- Medium-risk contracts.
+- Low-risk contracts.
+- Contracts with language issues.
+- Contracts requiring review.
+- Recent AI assistant conversations.
+
+B. Recent Contracts
+
+Display:
+
+- Contract name.
+- Contract type.
+- Original language.
+- Upload date.
+- Analysis status.
+- Overall quality score.
+- Risk level.
+- Last modified date.
+
+C. NLP Intelligence Summary
+
+Visualize:
+
+- Grammar issue distribution.
+- Spelling issue distribution.
+- Sentence structure issues.
+- Clause classification.
+- Entity extraction statistics.
+- Language distribution.
+- Contract risk distribution.
+
+D. Recent Activity
+
+Display meaningful activities:
+
+- Contract uploaded.
+- NLP analysis completed.
+- Translation generated.
+- Contract reviewed.
+- AI assistant conversation started.
+- Contract updated.
+
+E. Quick Actions
+
+Provide:
+
+- Upload Contract.
+- Analyze Contract.
+- Open AI Assistant.
+- View Recent Analysis.
+- Manage Language Preferences.
+
+All dashboard metrics must come from actual backend data.
+
+Never display fabricated analytics or hardcoded performance values.
+
+---
+
+# 5. MODULE TWO — ADVANCED CONTRACT MANAGEMENT
+
+Develop a complete contract upload and management system.
+
+### Supported File Formats
+
+- PDF.
+- DOCX.
+- DOC.
+- TXT.
+
+Where supported, handle scanned PDF documents through OCR.
+
+### Upload Functionality
+
+Implement:
+
+- Drag-and-drop upload.
+- Multiple file upload.
+- File validation.
+- File size validation.
+- File type validation.
+- Duplicate detection.
+- Upload progress.
+- Processing progress.
+- Secure file storage.
+- Document preview.
+
+### Contract Metadata
+
+Extract or allow users to enter:
+
+- Contract title.
+- Contract type.
+- First party.
+- Second party.
+- Effective date.
+- Expiration date.
+- Jurisdiction.
+- Original language.
+- Contract value.
+- Description.
+
+### Contract Workspace
+
+Every contract must have a dedicated detail page.
+
+Include tabs:
+
+1. Overview.
+2. Original Document.
+3. NLP Analysis.
+4. Clause Analysis.
+5. Language Analysis.
+6. Risk Analysis.
+7. AI Assistant.
+8. Analysis History.
+
+Users must be able to revisit previous analysis results.
+
+Maintain document version history.
+
+---
+
+# 6. MODULE THREE — COMPLETE NLP CONTRACT ANALYSIS ENGINE
+
+THIS IS THE MOST IMPORTANT TECHNICAL MODULE.
+
+Do not implement contract analysis using only a generic LLM prompt.
+
+Build a genuine NLP processing pipeline combining traditional NLP, transformer models, machine learning and LLM-based reasoning.
+
+Create a dedicated Python NLP microservice using FastAPI.
+
+## 6.1 Document Preprocessing
+
+Implement:
+
+- Text extraction.
+- Unicode normalization.
+- Language-aware tokenization.
+- Sentence segmentation.
+- Paragraph segmentation.
+- Clause segmentation.
+- Stopword handling.
+- Punctuation normalization.
+- Text cleaning.
+- Duplicate sentence detection.
+- Document structure detection.
+
+Preserve the original extracted text.
+
+Never silently modify the source document.
+
+## 6.2 Spelling and Typographical Analysis
+
+Identify:
+
+- Misspelled words.
+- Repeated words.
+- Incorrect word usage.
+- Missing characters.
+- Incorrect punctuation.
+- Inconsistent capitalization.
+- Formatting-related text errors.
+- Incorrect legal terminology.
+
+Provide suggestions for corrections.
+
+Example:
+
+Original:
+"The employe shall recive the payment within therty days."
+
+Detected issues:
+
+- employe → employee.
+- recive → receive.
+- therty → thirty.
+
+Corrected sentence:
+
+"The employee shall receive the payment within thirty days."
+
+For legal documents, corrections must be context-aware.
+
+Do not automatically replace legal terms, party names, company names, defined terms or statutory references without validation.
+
+## 6.3 Grammar Analysis
+
+Identify:
+
+- Subject-verb agreement errors.
+- Incorrect tense usage.
+- Incorrect article usage.
+- Preposition errors.
+- Pronoun agreement issues.
+- Incorrect singular/plural usage.
+- Sentence fragments.
+- Run-on sentences.
+- Ambiguous grammatical constructions.
+
+Provide:
+
+- Original sentence.
+- Detected issue.
+- Explanation.
+- Suggested correction.
+- Severity.
+- Confidence score.
+
+## 6.4 Sentence Formation and Structural Analysis
+
+Analyze whether sentences are correctly formed and understandable.
+
+Detect:
+
+- Incomplete sentences.
+- Excessively long sentences.
+- Poor sentence construction.
+- Ambiguous references.
+- Incorrect sentence ordering.
+- Repeated sentence structures.
+- Unclear conditional statements.
+- Incorrect conjunction usage.
+- Poor paragraph organization.
+- Inconsistent terminology.
+
+Provide sentence-level improvement suggestions.
+
+Example:
+
+Original:
+"Payment shall be made by the client and the services may be suspended if payment not received."
+
+Suggested:
+"The client shall make the payment within the agreed period. The service provider may suspend the services if the payment is not received."
+
+Explain the grammatical and clarity improvements.
+
+Do not change the underlying contractual meaning.
+
+## 6.5 Readability and Linguistic Quality
+
+Calculate or evaluate:
+
+- Average sentence length.
+- Average paragraph length.
+- Readability indicators.
+- Vocabulary complexity.
+- Sentence complexity.
+- Passive voice usage.
+- Repeated terminology.
+- Ambiguity indicators.
+- Linguistic consistency.
+
+Use language-appropriate readability methods.
+
+Do not apply English readability formulas directly to every language.
+
+## 6.6 Named Entity Recognition (NER)
+
+Extract:
+
+- Person names.
+- Organization names.
+- Company names.
+- Addresses.
+- Dates.
+- Monetary amounts.
+- Currency.
+- Jurisdictions.
+- Legal references.
+- Contract durations.
+- Percentages.
+- Contact information.
+- Important defined terms.
+
+Display extracted entities in structured tables.
+
+Allow users to verify and correct extracted entities.
+
+## 6.7 Legal Clause Classification
+
+Automatically identify:
+
+- Payment.
+- Confidentiality.
+- Termination.
+- Liability.
+- Indemnification.
+- Intellectual Property.
+- Dispute Resolution.
+- Governing Law.
+- Force Majeure.
+- Renewal.
+- Non-Compete.
+- Data Protection.
+- Warranties.
+- Representations.
+- Deliverables.
+- Service Levels.
+
+Support multiple clauses in a single document.
+
+## 6.8 Semantic Analysis
+
+Understand the meaning and context of clauses.
+
+Implement:
+
+- Semantic similarity.
+- Contextual understanding.
+- Clause relationships.
+- Obligation identification.
+- Conditional obligation identification.
+- Rights and responsibilities extraction.
+- Ambiguity identification.
+- Contradictory clause detection.
+
+Do not rely exclusively on keyword matching.
+
+## 6.9 Contract Risk Analysis
+
+Identify:
+
+- Unclear contractual obligations.
+- Unbalanced responsibilities.
+- Broad indemnification.
+- Unlimited liability.
+- Unclear termination conditions.
+- Unfavorable payment terms.
+- Missing important protections.
+- Ambiguous confidentiality terms.
+- Unclear dispute resolution.
+- Potentially problematic renewal conditions.
+
+For every risk, provide:
+
+- Risk title.
+- Risk category.
+- Severity.
+- Explanation.
+- Original clause.
+- Page number.
+- Recommended action.
+- Confidence score.
+
+Distinguish between potential contractual risks and confirmed legal violations.
+
+Never claim that an AI-generated finding is a definitive legal judgment.
+
+## 6.10 Missing Clause Identification
+
+Identify potentially missing clauses based on contract type and configurable organizational policies.
+
+Do not assume every contract must contain every clause.
+
+Explain why a clause might be relevant.
+
+## 6.11 Contract Consistency Analysis
+
+Check:
+
+- Inconsistent party names.
+- Conflicting dates.
+- Inconsistent financial amounts.
+- Contradictory obligations.
+- Inconsistent defined terms.
+- Incorrect clause references.
+- Conflicting notice periods.
+- Duplicate provisions.
+
+---
+
+# 7. MODULE FOUR — MULTILINGUAL CONTRACT INTELLIGENCE
+
+Implement a genuine multilingual architecture.
+
+The system must not be restricted to English.
+
+### Initial Supported Languages
+
+International:
+
+- English.
+- Spanish.
+- French.
+- German.
+- Arabic.
+- Chinese.
+- Japanese.
+
+Indian:
+
+- Hindi.
+- Telugu.
+- Tamil.
+- Kannada.
+- Malayalam.
+- Bengali.
+- Marathi.
+- Punjabi.
+
+The architecture must allow additional languages to be registered later.
+
+## 7.1 Automatic Language Detection
+
+Detect:
+
+- Primary document language.
+- Multiple languages within one document.
+- Mixed-language paragraphs.
+- Language changes between clauses.
+
+Store:
+
+- Language code.
+- Language name.
+- Detection confidence.
+- Detected text segments.
+
+## 7.2 Multilingual NLP
+
+Implement language-aware:
+
+- Tokenization.
+- Sentence segmentation.
+- Spelling analysis.
+- Grammar analysis.
+- Sentence formation analysis.
+- Named entity extraction.
+- Clause classification.
+- Semantic analysis.
+
+Do not translate every document into English before performing all NLP operations.
+
+Use native-language processing wherever reliable models are available.
+
+## 7.3 Translation Engine
+
+Allow users to translate:
+
+- Entire contracts.
+- Selected paragraphs.
+- Individual clauses.
+- Extracted entities where appropriate.
+- AI assistant responses.
+
+Provide:
+
+- Original text.
+- Translated text.
+- Source language.
+- Target language.
+- Translation status.
+- Translation confidence where supported.
+
+Preserve legal terminology and defined terms.
+
+Maintain alignment between original and translated clauses.
+
+Clearly identify translated text as a translation rather than the authoritative original.
+
+## 7.4 Cross-Language Contract Analysis
+
+Example:
+
+A user uploads a Telugu rental agreement.
+
+The system should:
+
+1. Detect Telugu.
+2. Extract the original Telugu text.
+3. Process Telugu sentences.
+4. Identify spelling and grammatical issues where supported.
+5. Extract entities.
+6. Identify rental agreement clauses.
+7. Analyze contractual risks.
+8. Generate an English explanation if requested.
+9. Allow questions in Telugu or English.
+10. Provide answers grounded in the original document.
+
+The same workflow should work for other supported languages.
+
+If a particular language does not have reliable grammar or spelling resources, clearly report the limitation instead of inventing corrections.
+
+---
+
+# 8. MODULE FIVE — INTERACTIVE AI CONTRACT ASSISTANT
+
+Create a dedicated, modern conversational AI workspace.
+
+Name:
+
+ContractGuard AI Assistant.
+
+The assistant must understand the uploaded contract and maintain conversational context.
+
+## 8.1 Main Chat Features
+
+Implement:
+
+- Natural-language questions.
+- Contract-specific conversations.
+- Context-aware follow-up questions.
+- Multilingual conversations.
+- Clause explanations.
+- Risk explanations.
+- Grammar correction explanations.
+- Translation requests.
+- Contract summaries.
+- Comparison questions.
+- Obligation questions.
+- Missing clause discussions.
+- Suggested improvements.
+
+## 8.2 Example Conversations
+
+Example 1:
+
+User:
+"What are the biggest risks in this contract?"
+
+Assistant:
+Identify relevant risks and explain each one using exact clauses and page references.
+
+Example 2:
+
+User:
+"Explain clause 8 in simple English."
+
+Assistant:
+Retrieve clause 8 and explain its meaning without changing its contractual meaning.
+
+Example 3:
+
+User:
+"Translate this clause into Telugu."
+
+Assistant:
+Provide the original clause and Telugu translation side by side.
+
+Example 4:
+
+User:
+"Are there any grammar mistakes in this agreement?"
+
+Assistant:
+Retrieve the NLP findings and explain spelling, grammatical and sentence formation issues.
+
+Example 5:
+
+User:
+"Can you rewrite this sentence professionally?"
+
+Assistant:
+Provide an improved version and explain what changed.
+
+Example 6:
+
+User:
+"Does this agreement create more obligations for one party?"
+
+Assistant:
+Compare the obligations of both parties using extracted contractual evidence.
+
+## 8.3 Conversational Memory
+
+Maintain:
+
+- Conversation history.
+- Current contract context.
+- Previously referenced clauses.
+- User-selected response language.
+- Follow-up question context.
+
+Example:
+
+User:
+"Explain clause 5."
+
+Assistant:
+Explains clause 5.
+
+User:
+"Is it risky?"
+
+Assistant:
+Understands that "it" refers to clause 5.
+
+User:
+"Suggest a better version."
+
+Assistant:
+Generates an alternative version and explains the changes.
+
+The assistant must not confuse different contracts or different users.
+
+## 8.4 Evidence-Based Responses
+
+Every contract-specific answer should provide:
+
+- Source contract.
+- Clause number.
+- Page number where available.
+- Relevant original text.
+- Explanation.
+- Supporting analysis.
+
+If the answer cannot be found in the uploaded contract, clearly say so.
+
+Never fabricate clause references or contractual statements.
+
+## 8.5 Chat Interface
+
+Build a premium conversational interface with:
+
+- Streaming responses.
+- Typing indicators.
+- Markdown support.
+- Code-free document explanations.
+- Suggested follow-up questions.
+- Conversation history.
+- New conversation.
+- Rename conversation.
+- Delete conversation.
+- Export conversation.
+- Copy response.
+- Regenerate response.
+- Feedback buttons.
+- Language selector.
+
+Add a contract context selector.
+
+Users must be able to choose which uploaded contract the assistant should analyze.
+
+---
+
+# 9. MODULE SIX — APPLICATION LANGUAGE AND SETTINGS
+
+Create a fully developed Settings section.
+
+This must control the actual application behavior, not just display preferences.
+
+## 9.1 Language and Regional Settings
+
+Allow users to select their preferred interface language.
+
+Include:
+
+- English.
+- Hindi.
+- Telugu.
+- Tamil.
+- Kannada.
+- Malayalam.
+- Bengali.
+- Marathi.
+- Punjabi.
+- Spanish.
+- French.
+- German.
+- Arabic.
+- Chinese.
+- Japanese.
+
+Implement a proper internationalization architecture.
+
+Recommended:
+
+- i18next.
+- react-i18next.
+- Language JSON resource files.
+- Locale-aware formatting.
+- RTL support for Arabic.
+
+All application interface elements must respond to the selected language.
+
+This includes:
+
+- Navigation.
+- Buttons.
+- Forms.
+- Notifications.
+- Dialogs.
+- Validation messages.
+- Dashboard labels.
+- Settings.
+- Tables.
+- Empty states.
+- Error messages.
+
+Do not implement a language selector that changes only a few labels.
+
+Persist the user's language preference in the database.
+
+Restore the preference automatically on subsequent logins.
+
+## 9.2 Distinguish Three Language Preferences
+
+Maintain separate settings for:
+
+1. Application Language.
+2. Contract Analysis Language.
+3. AI Assistant Response Language.
+
+Example:
+
+Application Language: English.
+
+Contract Language: Telugu.
+
+Assistant Response Language: Hindi.
+
+These settings must work independently.
+
+## 9.3 Appearance Settings
+
+Implement:
+
+- Light mode.
+- Dark mode.
+- System default.
+- Accent color selection.
+- Interface density.
+- Sidebar preferences.
+- Font-size preferences.
+
+## 9.4 Account Settings
+
+Implement:
+
+- Profile information.
+- Full name.
+- Email.
+- Profile picture.
+- Password change.
+- Active sessions.
+- Login history.
+- Account security.
+- Account deletion request.
+
+## 9.5 AI Preferences
+
+Implement:
+
+- Preferred AI provider.
+- Preferred model.
+- Automatic model selection.
+- Response language.
+- Response detail level.
+- Analysis depth.
+- Verification preference.
+- Token and usage visibility.
+
+Do not expose API keys to the frontend.
+
+## 9.6 Notification Settings
+
+Allow users to configure:
+
+- Contract processing notifications.
+- Analysis completion notifications.
+- Risk alerts.
+- Grammar analysis completion.
+- Account security alerts.
+- System notifications.
+
+## 9.7 Privacy Settings
+
+Implement:
+
+- Document retention preferences.
+- Conversation retention.
+- Data export.
+- Account data export.
+- Document deletion.
+- Conversation deletion.
+- Privacy preferences.
+
+Apply appropriate permissions to every operation.
+
+---
+
+# 10. ROLE-BASED ACCESS CONTROL
+
+Build a proper permission-based authorization system.
+
+Do not rely on frontend-only role checks.
+
+Every protected backend API must enforce permissions.
+
+Create the following roles.
+
+## ROLE 1 — SUPER ADMIN
+
+Full platform administration.
+
+Permissions:
+
+- Manage all users.
+- Create organizations.
+- Manage organization administrators.
+- Manage system configuration.
+- Configure AI providers.
+- Configure available models.
+- Monitor AI usage.
+- View system-level audit logs.
+- Manage application languages.
+- Configure security policies.
+- Monitor system health.
+
+## ROLE 2 — ORGANIZATION ADMIN
+
+Manage their organization.
+
+Permissions:
+
+- Invite users.
+- Remove organization members.
+- Assign organization roles.
+- Manage organization settings.
+- View organization contracts according to permissions.
+- Configure organization AI preferences.
+- View organization usage.
+- Review organization activity.
+
+Organization administrators must not access unrelated organizations.
+
+## ROLE 3 — MANAGER / REVIEWER
+
+Permissions:
+
+- Access assigned contracts.
+- Review NLP analysis.
+- Review risk findings.
+- Verify extracted entities.
+- Review AI suggestions.
+- Approve or reject internal review submissions.
+- Add comments.
+- Export authorized reports.
+
+## ROLE 4 — ANALYST
+
+Permissions:
+
+- Upload contracts.
+- Analyze authorized contracts.
+- Access NLP reports.
+- Use multilingual analysis.
+- Use the AI assistant.
+- Generate analysis reports.
+- Edit permitted metadata.
+
+Analysts must not access system administration.
+
+## ROLE 5 — STANDARD USER
+
+Permissions:
+
+- Upload personal contracts.
+- Analyze personal contracts.
+- Use the AI assistant.
+- View personal analysis.
+- Manage personal settings.
+- Export personal reports.
+
+Users must not access other users' private documents.
+
+## ROLE 6 — READ-ONLY REVIEWER
+
+Permissions:
+
+- View assigned contracts.
+- View analysis results.
+- View risk findings.
+- View approved reports.
+
+No modification, upload or deletion permissions unless explicitly granted.
+
+### RBAC Technical Requirements
+
+Implement:
+
+- Role-based access control.
+- Permission-based authorization.
+- Resource ownership validation.
+- Organization-level isolation.
+- API middleware.
+- Frontend route guards.
+- Dynamic navigation permissions.
+- Audit logs for privileged actions.
+
+Create a centralized permissions system.
+
+Never hardcode scattered role comparisons throughout the application.
+
+---
+
+# 11. AI ARCHITECTURE AND MULTI-MODEL INTEGRATION
+
+Preserve the existing AI providers and model-routing implementation if functional.
+
+Existing providers:
+
+- Gemini.
+- Groq.
+- OpenRouter.
+- Ollama.
+
+Do not remove working integrations without a technical reason.
+
+Improve the AI gateway.
+
+### AI Responsibilities
+
+Use AI models for:
+
+- Complex contract reasoning.
+- Contract explanations.
+- Risk interpretation.
+- Multilingual responses.
+- Translation.
+- Clause improvement.
+- Conversational question answering.
+
+Use dedicated NLP models for:
+
+- Language detection.
+- Spelling.
+- Grammar.
+- Sentence segmentation.
+- NER.
+- Clause classification.
+- Embeddings.
+- Similarity analysis.
+
+### Intelligent Routing
+
+Route tasks based on:
+
+- Task type.
+- Supported language.
+- Model capabilities.
+- Context window.
+- Model availability.
+- Latency.
+- Cost.
+- Configured user preferences.
+
+Implement:
+
+- Retry handling.
+- Timeout handling.
+- Provider fallback.
+- Rate-limit handling.
+- Structured output validation.
+- Usage tracking.
+
+### Multi-Model Verification
+
+Preserve and improve existing verification.
+
+Critical findings should be independently checked when appropriate.
+
+Compare structured fields:
+
+- Risk category.
+- Clause reference.
+- Risk severity.
+- Extracted entity.
+- Obligation.
+- Suggested interpretation.
+
+If models disagree, mark the finding as requiring review.
+
+Do not automatically treat model agreement as proof of correctness.
+
+---
+
+# 12. RAG AND SEMANTIC CONTRACT RETRIEVAL
+
+Implement retrieval-augmented generation for the AI assistant.
+
+Workflow:
+
+1. Extract document text.
+2. Divide documents into meaningful chunks.
+3. Preserve page and clause metadata.
+4. Generate multilingual embeddings.
+5. Store searchable embeddings.
+6. Retrieve relevant clauses for each question.
+7. Pass retrieved evidence to the LLM.
+8. Generate a grounded answer.
+9. Validate source references.
+
+Use multilingual embedding models.
+
+Recommended options:
+
+- LaBSE.
+- Multilingual E5.
+- Multilingual Sentence Transformers.
+
+Use MongoDB Atlas Vector Search if supported by the existing database environment.
+
+Alternatively, use another properly configured vector database.
+
+The assistant must retrieve evidence across supported languages where the embedding model supports cross-language semantic retrieval.
+
+---
+
+# 13. RECOMMENDED TECHNICAL ARCHITECTURE
+
+Preserve the existing technology stack wherever practical.
+
+### Frontend
+
+- React 19.
+- TypeScript.
+- Vite.
+- Tailwind CSS v4.
+- React Router.
+- TanStack Query.
+- React Hook Form.
+- Zod.
+- i18next.
+- Recharts.
+
+### Main Backend
+
+- Node.js.
+- Express.
+- TypeScript.
+- MongoDB.
+- Mongoose.
+- JWT authentication.
+- RBAC middleware.
+
+### NLP Microservice
+
+- Python.
+- FastAPI.
+- spaCy.
+- Hugging Face Transformers.
+- Sentence Transformers.
+- Language-specific NLP packages.
+- PyTorch where required.
+- OCR integration.
+
+### AI Layer
+
+- Gemini.
+- Groq.
+- OpenRouter.
+- Ollama.
+
+### Storage
+
+- MongoDB for application data.
+- Secure object/file storage for documents.
+- Vector search for semantic retrieval.
+
+### Testing
+
+Frontend:
+- Vitest.
+- React Testing Library.
+
+Backend:
+- Vitest.
+- Supertest.
+
+Python:
+- Pytest.
+
+End-to-end:
+- Playwright.
+
+Do not introduce Docker as a mandatory requirement. The application must support local development without Docker.
+
+---
+
+# 14. REQUIRED BACKEND API DESIGN
+
+Implement well-organized REST APIs.
+
+### Authentication
+
+POST /api/auth/register
+
+POST /api/auth/login
+
+POST /api/auth/logout
+
+GET /api/auth/me
+
+### Contracts
+
+POST /api/contracts/upload
+
+GET /api/contracts
+
+GET /api/contracts/:id
+
+PATCH /api/contracts/:id
+
+DELETE /api/contracts/:id
+
+GET /api/contracts/:id/versions
+
+### NLP
+
+POST /api/nlp/analyze/:contractId
+
+GET /api/nlp/results/:contractId
+
+POST /api/nlp/spelling/:contractId
+
+POST /api/nlp/grammar/:contractId
+
+POST /api/nlp/sentence-analysis/:contractId
+
+POST /api/nlp/entities/:contractId
+
+POST /api/nlp/classification/:contractId
+
+POST /api/nlp/semantic-analysis/:contractId
+
+### Multilingual
+
+POST /api/language/detect
+
+POST /api/language/translate
+
+POST /api/language/analyze
+
+GET /api/language/supported
+
+### AI Assistant
+
+POST /api/assistant/conversations
+
+GET /api/assistant/conversations
+
+GET /api/assistant/conversations/:id
+
+POST /api/assistant/conversations/:id/messages
+
+DELETE /api/assistant/conversations/:id
+
+### Settings
+
+GET /api/settings
+
+PATCH /api/settings
+
+PATCH /api/settings/language
+
+PATCH /api/settings/appearance
+
+PATCH /api/settings/ai-preferences
+
+PATCH /api/settings/notifications
+
+### Administration
+
+GET /api/admin/users
+
+POST /api/admin/users
+
+PATCH /api/admin/users/:id/role
+
+PATCH /api/admin/users/:id/status
+
+GET /api/admin/audit-logs
+
+GET /api/admin/system-health
+
+Implement proper request validation, pagination, filtering, authorization and standardized API responses.
+
+Adjust endpoints to match existing conventions where appropriate.
+
+---
+
+# 15. DATABASE DESIGN
+
+Create or extend MongoDB schemas for:
+
+- Users.
+- Organizations.
+- OrganizationMemberships.
+- Roles.
+- Permissions.
+- Contracts.
+- ContractVersions.
+- DocumentMetadata.
+- NLPAnalysis.
+- GrammarFindings.
+- SpellingFindings.
+- SentenceFindings.
+- ExtractedEntities.
+- ClassifiedClauses.
+- RiskFindings.
+- LanguageDetections.
+- Translations.
+- Conversations.
+- ChatMessages.
+- DocumentChunks.
+- EmbeddingMetadata.
+- AIExecutions.
+- VerificationResults.
+- UserSettings.
+- AuditLogs.
+- Notifications.
+
+Every document must have appropriate ownership and organization references.
+
+Add indexes for:
+
+- User IDs.
+- Organization IDs.
+- Contract IDs.
+- Creation timestamps.
+- Analysis status.
+- Conversation IDs.
+- Frequently queried metadata.
+
+Implement migrations or safe schema evolution.
+
+Do not destroy existing user data when upgrading schemas.
+
+---
+
+# 16. USER INTERFACE AND EXPERIENCE
+
+The application must have a premium, professional and modern design.
+
+Avoid generic AI-generated dashboard aesthetics.
+
+### Visual Direction
+
+Use a sophisticated legal technology design.
+
+Suggested palette:
+
+- Deep midnight navy.
+- Warm ivory.
+- Muted teal.
+- Emerald accents.
+- Soft lavender.
+- Subtle coral for warnings.
+- Neutral gray backgrounds.
+
+Do not use excessive gradients or repetitive purple-blue AI styling.
+
+### Interface Requirements
+
+Implement:
+
+- Responsive dashboard.
+- Modern sidebar.
+- Professional navigation.
+- Interactive tables.
+- Document viewer.
+- Split-screen contract analysis.
+- Interactive AI chat.
+- Animated loading states.
+- Processing progress indicators.
+- Toast notifications.
+- Confirmation dialogs.
+- Empty states.
+- Skeleton loading.
+- Accessible forms.
+- Keyboard navigation.
+
+### Contract Analysis Interface
+
+Use a three-panel layout where practical:
+
+LEFT:
+Document navigation and clause list.
+
+CENTER:
+Original contract viewer with highlighted clauses.
+
+RIGHT:
+NLP findings, language suggestions and risk explanations.
+
+Clicking a finding should navigate to the corresponding original document location.
+
+### AI Assistant Interface
+
+Create a dedicated chat workspace with:
+
+- Conversation sidebar.
+- Main message area.
+- Context panel.
+- Contract selector.
+- Response language selector.
+- Message composer.
+- Suggested questions.
+- Evidence references.
+
+All interactions must be connected to actual backend functionality.
+
+---
+
+# 17. SECURITY AND RELIABILITY
+
+Implement:
+
+- Password hashing.
+- Secure authentication.
+- Access-token validation.
+- Refresh-token security where applicable.
+- Role-based authorization.
+- Organization isolation.
+- Input validation.
+- File upload validation.
+- File size restrictions.
+- Malware scanning integration where available.
+- Rate limiting.
+- Secure CORS configuration.
+- API key protection.
+- Secure error handling.
+- Audit logging.
+- Document access controls.
+- Data retention policies.
+
+Never expose AI provider API keys in frontend code.
+
+Do not send confidential contracts to external AI providers without configured provider permissions and appropriate user or organization authorization.
+
+Do not log complete confidential contract contents unnecessarily.
+
+---
+
+# 18. TESTING AND QUALITY ASSURANCE
+
+Do not consider the project complete until the main workflows pass actual tests.
+
+### Authentication Tests
+
+- User registration.
+- Login.
+- Logout.
+- Invalid credentials.
+- Unauthorized access.
+- Session expiration.
+
+### RBAC Tests
+
+- Super admin access.
+- Organization isolation.
+- Analyst permissions.
+- Reviewer permissions.
+- Standard user restrictions.
+- Unauthorized document access.
+
+### NLP Tests
+
+- English spelling detection.
+- English grammar detection.
+- Sentence formation analysis.
+- Entity extraction.
+- Clause classification.
+- Risk identification.
+- Mixed-language detection.
+
+### Multilingual Tests
+
+- Telugu contract.
+- Hindi contract.
+- Tamil contract.
+- English contract.
+- Spanish contract.
+- Translation.
+- Cross-language retrieval.
+- Language switching.
+
+### Assistant Tests
+
+- Contract-specific questions.
+- Follow-up questions.
+- Clause explanations.
+- Risk explanations.
+- Translation requests.
+- Evidence references.
+- Conversation persistence.
+
+### Settings Tests
+
+- Language persistence.
+- Theme persistence.
+- User preference updates.
+- Role-specific settings.
+- Notification settings.
+
+### Evaluation
+
+Track:
+
+- NLP precision.
+- NLP recall.
+- F1-score.
+- NER F1.
+- Classification accuracy.
+- Retrieval precision.
+- Retrieval recall.
+- Translation evaluation.
+- Grammar correction quality.
+- Response grounding.
+- Response latency.
+
+Do not fabricate evaluation metrics.
+
+Use a labeled evaluation dataset and clearly distinguish measured results from estimates.
+
+---
+
+# 19. IMPLEMENTATION STRATEGY
+
+Follow this exact implementation sequence.
+
+PHASE 1 — REPOSITORY AUDIT
+
+Inspect:
+
+- Complete folder structure.
+- Existing frontend.
+- Existing backend.
+- MongoDB schemas.
+- Existing authentication.
+- AI provider integrations.
+- Model routing.
+- Verification system.
+- Existing tests.
+- Environment variables.
+
+Prepare an implementation report.
+
+Identify:
+
+- Working features.
+- Broken features.
+- Duplicate features.
+- Unnecessary features.
+- Missing components.
+- Security weaknesses.
+- Architecture improvements.
+
+Do not start by deleting existing code.
+
+PHASE 2 — ARCHITECTURE UPGRADE
+
+Implement:
+
+- Improved backend organization.
+- Python NLP microservice.
+- Secure service communication.
+- Updated database schemas.
+- Centralized permissions.
+- Shared API contracts.
+
+PHASE 3 — NLP IMPLEMENTATION
+
+Implement and test:
+
+- Document preprocessing.
+- Spelling analysis.
+- Grammar analysis.
+- Sentence formation.
+- Readability analysis.
+- Entity extraction.
+- Clause classification.
+- Semantic analysis.
+- Risk identification.
+
+PHASE 4 — MULTILINGUAL IMPLEMENTATION
+
+Implement:
+
+- Language detection.
+- Language-specific NLP.
+- Translation.
+- Cross-language semantic retrieval.
+- Language-aware chatbot responses.
+
+PHASE 5 — AI ASSISTANT
+
+Implement:
+
+- Chat interface.
+- RAG.
+- Conversation persistence.
+- Context management.
+- Evidence references.
+- Model routing.
+- Multilingual responses.
+
+PHASE 6 — SETTINGS AND RBAC
+
+Implement:
+
+- Application language selection.
+- User preferences.
+- Appearance settings.
+- AI preferences.
+- Notifications.
+- Six user roles.
+- Permission enforcement.
+- Admin dashboard.
+
+PHASE 7 — FRONTEND REDESIGN
+
+Upgrade all existing screens.
+
+Remove unnecessary navigation.
+
+Build complete working interfaces for the retained modules.
+
+PHASE 8 — INTEGRATION AND TESTING
+
+Connect every frontend module to real backend APIs.
+
+Run:
+
+- Frontend type checking.
+- Frontend production build.
+- Backend tests.
+- Python tests.
+- API integration tests.
+- RBAC tests.
+- End-to-end tests.
+
+Fix all critical errors.
+
+PHASE 9 — DOCUMENTATION
+
+Update:
+
+- README.md.
+- Project architecture.
+- Installation guide.
+- Environment variable documentation.
+- NLP model documentation.
+- API documentation.
+- Database documentation.
+- Testing guide.
+- Deployment guide.
+
+Include architecture diagrams and actual implementation details.
+
+---
+
+# 20. STRICT DEVELOPMENT RULES
+
+These requirements are mandatory.
+
+1. Do not create a new project from scratch.
+2. Do not replace the existing working application unnecessarily.
+3. Do not remove functional AI providers.
+4. Do not break existing model routing.
+5. Do not break existing multi-model verification.
+6. Do not add unrelated modules such as billing, marketplace, external legal services or unnecessary collaboration systems.
+7. Do not create fake dashboard metrics.
+8. Do not create frontend-only features.
+9. Do not use hardcoded chatbot responses.
+10. Do not simulate NLP results.
+11. Do not claim support for a language without testing its processing pipeline.
+12. Do not invent legal conclusions.
+13. Do not automatically rewrite legal clauses without user approval.
+14. Preserve original document content.
+15. Implement actual database persistence.
+16. Implement proper RBAC on backend APIs.
+17. Ensure user and organization data isolation.
+18. Maintain responsive design.
+19. Use environment variables for secrets.
+20. Maintain complete documentation.
+
+If an external model or API is unavailable, implement a clear fallback and report the limitation.
+
+If a requested NLP capability does not have a reliable model for a language, report that limitation rather than returning fabricated findings.
+
+Do not mark a feature complete until it has been implemented and tested.
+
+---
+
+# 21. FINAL ACCEPTANCE CRITERIA
+
+The upgraded ContractGuardAI will be considered complete only when the following workflow works end to end.
+
+SCENARIO:
+
+A user registers and logs into ContractGuardAI.
+
+1. The user selects Telugu as the preferred application language.
+2. The complete application interface changes to Telugu.
+3. The user uploads a Telugu rental agreement.
+4. The system detects the original document language.
+5. The NLP engine extracts the document text.
+6. The system performs spelling analysis.
+7. The system performs grammar analysis.
+8. The system evaluates sentence formation.
+9. The system extracts important entities.
+10. The system classifies contractual clauses.
+11. The system identifies potential contractual risks.
+12. The user can view original text and suggested corrections.
+13. The user can translate selected clauses into English.
+14. The user opens the interactive AI assistant.
+15. The user asks questions in Telugu.
+16. The assistant answers in Telugu using the uploaded document.
+17. The assistant provides original clause references and page numbers.
+18. The user asks follow-up questions.
+19. The assistant maintains conversational context.
+20. The user exports the analysis report.
+21. All results remain saved in the user's account.
+22. An authorized reviewer can review the analysis.
+23. Unauthorized users cannot access the document.
+24. The user can change application settings independently of contract language.
+
+The same workflow must work for other supported languages, subject to documented language-specific model capabilities.
+
+---
+
+# 22. FINAL DELIVERY REQUIREMENTS
+
+Deliver a complete working application.
+
+Provide:
+
+1. Updated frontend.
+2. Updated Node.js backend.
+3. Python NLP microservice.
+4. Multilingual NLP implementation.
+5. Interactive AI assistant.
+6. RAG implementation.
+7. MongoDB schema updates.
+8. Role-based access control.
+9. Complete settings module.
+10. AI integration.
+11. Unit tests.
+12. Integration tests.
+13. End-to-end tests.
+14. Environment configuration example.
+15. Complete README.
+16. Deployment instructions.
+
+Before finishing:
+
+- Run all available tests.
+- Run production builds.
+- Fix TypeScript errors.
+- Fix Python errors.
+- Fix API integration failures.
+- Verify authentication.
+- Verify authorization.
+- Verify language persistence.
+- Verify NLP outputs.
+- Verify chatbot grounding.
+- Verify database persistence.
+
+Provide a final implementation report containing:
+
+- What was already working.
+- What was upgraded.
+- What was newly implemented.
+- What was removed.
+- What tests passed.
+- What tests failed.
+- Any remaining limitations.
+- Exact commands to run the application locally.
+
+# FINAL INSTRUCTION
+
+Build ContractGuardAI as a genuine, fully integrated multilingual NLP and AI contract intelligence application.
+
+The application's primary identity must remain:
+
+ADVANCED NLP + MULTILINGUAL CONTRACT ANALYSIS + INTERACTIVE AI CONTRACT ASSISTANT.
+
+Prioritize actual functionality, linguistic accuracy, legal document preservation, security, evidence-backed AI responses and excellent user experience over unnecessary features.
+
+Do not stop after generating a plan or creating UI components.
+
+Inspect the repository, implement the features, connect the frontend and backend, test the workflows and deliver the working application.

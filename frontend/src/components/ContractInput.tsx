@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AlignLeft, Upload } from 'lucide-react';
+import { formatNumber } from '../i18n/formatters.ts';
 
 export type ContractInputMode = 'file' | 'text';
 
@@ -25,69 +27,18 @@ export interface ContractInputProps {
   onClearText?: () => void;
 }
 
-function UploadIllustration() {
+function UploadDropIcon() {
   return (
-    <svg
-      width="88"
-      height="72"
-      viewBox="0 0 88 72"
-      fill="none"
-      aria-hidden="true"
-      className="mx-auto"
-    >
-      <defs>
-        <linearGradient id="cg-contract-up-grad" x1="16" y1="8" x2="72" y2="64" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#246BFD" />
-          <stop offset="60%" stopColor="#19D5E8" />
-          <stop offset="100%" stopColor="#13C7A5" />
-        </linearGradient>
-      </defs>
-      <rect
-        x="14"
-        y="14"
-        width="38"
-        height="48"
-        rx="6"
-        fill="#246BFD"
-        fillOpacity="0.09"
-        stroke="#246BFD"
-        strokeOpacity="0.3"
-        strokeWidth="1.5"
-      />
-      <rect
-        x="26"
-        y="8"
-        width="42"
-        height="52"
-        rx="7"
-        fill="url(#cg-contract-up-grad)"
-        fillOpacity="0.14"
-        stroke="#246BFD"
-        strokeWidth="1.75"
-      />
-      <path
-        d="M35 23H57M35 30H53M35 37H48"
-        stroke="#246BFD"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeOpacity="0.55"
-      />
-      <circle cx="63" cy="50" r="14" fill="url(#cg-contract-up-grad)" />
-      <path
-        d="M63 55V44M63 44L58.5 48.5M63 44L67.5 48.5"
-        stroke="#FFFFFF"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+    <div className="mx-auto w-12 h-12 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] flex items-center justify-center">
+      <Upload className="w-5 h-5 text-[var(--cg-ac)]" />
+    </div>
   );
 }
 
 export function ContractInput({
   mode,
   onModeChange,
-  accept = '.pdf,.docx,.txt',
+  accept = '.pdf,.docx,.doc,.txt',
   maxFileSizeMb = 20,
   onFilesSelected,
   textTitle,
@@ -100,6 +51,7 @@ export function ContractInput({
   footerSlot,
   onClearText,
 }: ContractInputProps) {
+  const { t, i18n } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [internalMode, setInternalMode] = useState<ContractInputMode>('file');
   const [internalTitle, setInternalTitle] = useState('');
@@ -137,20 +89,20 @@ export function ContractInput({
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-            {activeMode === 'file' ? 'Upload Contract' : 'Paste Contract Text'}
+          <h2 className="text-xl font-display font-bold text-[var(--cg-fg)]">
+            {activeMode === 'file' ? t('upload.fileUploadTab') : t('upload.pasteTextTab')}
           </h2>
-          <p className="mt-1 text-xs text-[#5A6786] dark:text-[#96A7CC]">
+          <p className="mt-1 text-xs text-[var(--cg-mu)]">
             {activeMode === 'file'
-              ? `PDF, DOCX, or TXT · Max ${maxFileSizeMb} MB`
-              : `Paste or type contract text directly · Minimum ${minTextLength} characters`}
+              ? `${t('upload.supportedFormats')} (${maxFileSizeMb} MB)`
+              : t('upload.pasteTextPlaceholder')}
           </p>
         </div>
 
         <div
           role="tablist"
-          aria-label="Contract input mode"
-          className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]"
+          aria-label={t('upload.title')}
+          className="inline-flex items-center gap-1 p-1 rounded-[var(--cg-radius)] bg-[var(--cg-bg)] border border-[var(--cg-bd)]"
         >
           <button
             type="button"
@@ -158,14 +110,14 @@ export function ContractInput({
             aria-selected={activeMode === 'file'}
             disabled={disabled}
             onClick={() => setActiveMode('file')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246BFD] dark:focus-visible:ring-[#19D5E8] ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cg-ac)] ${
               activeMode === 'file'
-                ? 'bg-white dark:bg-[#0F1738] text-[#246BFD] dark:text-[#19D5E8] shadow-xs font-semibold'
-                : 'text-[#5A6786] dark:text-[#96A7CC] hover:text-[#0B1230] dark:hover:text-[#F1F5FD]'
+                ? 'bg-[var(--cg-bg2)] text-[var(--cg-ac)] border border-[var(--cg-bd)] font-semibold'
+                : 'text-[var(--cg-mu)] hover:text-[var(--cg-fg)]'
             }`}
           >
             <Upload className="w-3.5 h-3.5" />
-            <span>File Upload</span>
+            <span>{t('upload.fileUploadTab')}</span>
           </button>
           <button
             type="button"
@@ -173,14 +125,14 @@ export function ContractInput({
             aria-selected={activeMode === 'text'}
             disabled={disabled}
             onClick={() => setActiveMode('text')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246BFD] dark:focus-visible:ring-[#19D5E8] ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cg-ac)] ${
               activeMode === 'text'
-                ? 'bg-white dark:bg-[#0F1738] text-[#246BFD] dark:text-[#19D5E8] shadow-xs font-semibold'
-                : 'text-[#5A6786] dark:text-[#96A7CC] hover:text-[#0B1230] dark:hover:text-[#F1F5FD]'
+                ? 'bg-[var(--cg-bg2)] text-[var(--cg-ac)] border border-[var(--cg-bd)] font-semibold'
+                : 'text-[var(--cg-mu)] hover:text-[var(--cg-fg)]'
             }`}
           >
             <AlignLeft className="w-3.5 h-3.5" />
-            <span>Paste Text</span>
+            <span>{t('upload.pasteTextTab')}</span>
           </button>
         </div>
       </div>
@@ -190,7 +142,7 @@ export function ContractInput({
           <div
             role="button"
             tabIndex={disabled ? -1 : 0}
-            aria-label="Select or drop contract file"
+            aria-label={t('upload.dropzoneTitle')}
             onDragOver={(e) => {
               if (disabled) return;
               e.preventDefault();
@@ -212,10 +164,10 @@ export function ContractInput({
                 fileInputRef.current?.click();
               }
             }}
-            className={`cursor-pointer border-2 border-dashed rounded-xl p-8 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246BFD] dark:focus-visible:ring-[#19D5E8] ${
+            className={`cursor-pointer border-2 border-dashed rounded-[var(--cg-radius)] p-8 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cg-ac)] ${
               dragActive
-                ? 'border-[#246BFD] bg-[#246BFD]/8 dark:border-[#19D5E8] dark:bg-[#19D5E8]/10'
-                : 'border-[#D0DAEE] dark:border-[#1E2A4A] bg-[#F5F7FC]/60 dark:bg-[#070B1E]/50 hover:border-[#246BFD] dark:hover:border-[#19D5E8]'
+                ? 'border-[var(--cg-ac)] bg-[var(--cg-mdb)]/40'
+                : 'border-[var(--cg-bd)] bg-[var(--cg-bg)] hover:border-[var(--cg-ac)]'
             }`}
           >
             <input
@@ -230,13 +182,13 @@ export function ContractInput({
                 e.target.value = '';
               }}
             />
-            <UploadIllustration />
+            <UploadDropIcon />
             <div className="mt-3">
-              <p className="text-sm font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                Drop contract files here or click to browse
+              <p className="text-sm font-semibold text-[var(--cg-fg)]">
+                {t('upload.dropzoneTitle')}
               </p>
-              <p className="mt-1 text-xs text-[#5A6786] dark:text-[#96A7CC]">
-                Supports PDF, DOCX, and plain-text agreements
+              <p className="mt-1 text-xs text-[var(--cg-mu)]">
+                {t('upload.dropzoneSubtitle')}
               </p>
             </div>
           </div>
@@ -248,9 +200,9 @@ export function ContractInput({
           <div>
             <label
               htmlFor="contract-input-title"
-              className="block text-xs font-medium text-[#5A6786] dark:text-[#96A7CC] mb-1.5"
+              className="block text-xs font-medium text-[var(--cg-mu)] mb-1.5"
             >
-              Document Title (Optional)
+              {t('upload.pasteTitleLabel')} ({t('common.optional')})
             </label>
             <input
               id="contract-input-title"
@@ -258,9 +210,9 @@ export function ContractInput({
               value={currentTitle}
               disabled={disabled}
               onChange={(e) => setCurrentTitle(e.target.value)}
-              placeholder="e.g., Vendor MSA Draft"
+              placeholder={t('upload.pasteTitlePlaceholder')}
               maxLength={120}
-              className="w-full px-3 py-2 text-sm rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246BFD] dark:focus-visible:ring-[#19D5E8]"
+              className="w-full px-3 py-2 text-sm rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cg-ac)]"
             />
           </div>
 
@@ -268,22 +220,23 @@ export function ContractInput({
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <label
                 htmlFor="contract-input-text"
-                className="block text-xs font-medium text-[#5A6786] dark:text-[#96A7CC]"
+                className="block text-xs font-medium text-[var(--cg-mu)]"
               >
-                Contract Text
+                {t('upload.pasteTextLabel')}
               </label>
               <div className="flex items-center gap-3">
-                <span className="text-xs font-mono text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-                  {textStats.words.toLocaleString()} words · {textStats.chars.toLocaleString()} chars
+                <span className="text-xs font-mono text-[var(--cg-mu)] tabular-nums">
+                  {t('upload.wordCount', { count: formatNumber(textStats.words, i18n.language) as any })} ·{' '}
+                  {t('upload.charCount', { count: formatNumber(textStats.chars, i18n.language) as any })}
                 </span>
                 {(currentTitle || currentText) && onClearText && (
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={onClearText}
-                    className="text-xs text-[#5A6786] hover:text-[#0B1230] dark:text-[#96A7CC] dark:hover:text-white whitespace-nowrap shrink-0"
+                    className="text-xs text-[var(--cg-mu)] hover:text-[var(--cg-fg)] whitespace-nowrap shrink-0"
                   >
-                    Clear
+                    {t('common.reset')}
                   </button>
                 )}
               </div>
@@ -294,12 +247,12 @@ export function ContractInput({
               value={currentText}
               disabled={disabled}
               onChange={(e) => setCurrentText(e.target.value)}
-              placeholder={`Paste or type full contract text here (minimum ${minTextLength} characters)...`}
-              className="w-full px-3.5 py-3 text-sm font-mono leading-relaxed rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#246BFD] dark:focus-visible:ring-[#19D5E8] resize-y min-h-[220px]"
+              placeholder={t('upload.pasteTextPlaceholder')}
+              className="w-full px-3.5 py-3 text-sm font-mono leading-relaxed rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-doc)] text-[var(--cg-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cg-ac)] resize-y min-h-[220px]"
             />
             {textStats.chars > 0 && textStats.chars < minTextLength && (
-              <p className="mt-1.5 text-xs text-[#C4820A] dark:text-[#FBBF24]">
-                Enter at least {minTextLength - textStats.chars} more character{minTextLength - textStats.chars === 1 ? '' : 's'} to run analysis.
+              <p className="mt-1.5 text-xs text-[var(--cg-md)]">
+                {t('errors.DOCUMENT_TEXT_TOO_SHORT')} ({textStats.chars}/{minTextLength})
               </p>
             )}
           </div>

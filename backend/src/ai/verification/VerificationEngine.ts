@@ -1,18 +1,22 @@
+import crypto from 'crypto';
 import { z } from 'zod';
 import {
   AdjudicatorOutputSchema,
   VerifierOutputSchema,
 } from '../../../../shared/schemas.ts';
+import { getLanguageDefinition } from '../../../../shared/languages.ts';
 import {
   ContractAnalysisRecord,
   DisagreementRecord,
   DocumentPage,
   FallbackEventDetails,
   FieldDifference,
+  isModelRoutableStatus,
   ProviderId,
   RiskCategory,
   RiskFinding,
   RiskSeverity,
+  SupportedLanguageCode,
   UserDTO,
   VerificationResultRecord,
   VerificationStatus,
@@ -99,7 +103,25 @@ function normalizeStringField(val: unknown, fallback: string): string {
   return fallback;
 }
 
-function normalizeLlmJsonQuirks(raw: unknown): unknown {
+function isPlaceholderToken(val: unknown): boolean {
+  if (typeof val !== 'string') return false;
+  const s = val.trim();
+  if (!s) return true;
+  if (/^\[.*\]$|^<.*>$|^<<.*>>$|^_{2,}$|^-+$|^\.{3,}$/.test(s)) return true;
+  return /^(tbd|n\/a|na|none|null|unknown|not\s+specified|missing|unspecified|placeholder|party\s*[a-z0-9]|company\s*[a-z0-9]|client\s*tbd|vendor\s*tbd)$/i.test(
+    s
+  );
+}
+
+function cleanOptionalMetadataField(val: unknown): string | null | undefined {
+  if (val === undefined || val === null) return val as null | undefined;
+  if (typeof val !== 'string') return val as any;
+  const trimmed = val.trim();
+  if (!trimmed || isPlaceholderToken(trimmed)) return null;
+  return trimmed;
+}
+
+export function normalizeLlmJsonQuirks(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const obj = { ...(raw as Record<string, unknown>) };
 
@@ -111,14 +133,24 @@ function normalizeLlmJsonQuirks(raw: unknown): unknown {
       meta.parties = meta.parties
         .split(/,|;|\band\b/i)
         .map((s) => s.trim())
-        .filter(Boolean);
+        .filter((s) => Boolean(s) && !isPlaceholderToken(s));
     } else if (Array.isArray(meta.parties)) {
-      meta.parties = meta.parties.map((p) => String(p ?? '').trim()).filter(Boolean);
+      meta.parties = meta.parties
+        .map((p) => String(p ?? '').trim())
+        .filter((s) => Boolean(s) && !isPlaceholderToken(s));
     }
+    meta.effectiveDate = cleanOptionalMetadataField(meta.effectiveDate);
+    meta.expirationDate = cleanOptionalMetadataField(meta.expirationDate);
+    meta.paymentTerms = cleanOptionalMetadataField(meta.paymentTerms);
+    meta.contractDuration = cleanOptionalMetadataField(meta.contractDuration);
+    meta.jurisdiction = cleanOptionalMetadataField(meta.jurisdiction);
     if (typeof meta.financialTerms === 'string') {
-      meta.financialTerms = meta.financialTerms.trim() ? [meta.financialTerms.trim()] : [];
+      const cleaned = cleanOptionalMetadataField(meta.financialTerms);
+      meta.financialTerms = cleaned ? [cleaned] : [];
     } else if (Array.isArray(meta.financialTerms)) {
-      meta.financialTerms = meta.financialTerms.map((t) => String(t ?? '').trim()).filter(Boolean);
+      meta.financialTerms = meta.financialTerms
+        .map((t) => String(t ?? '').trim())
+        .filter((s) => Boolean(s) && !isPlaceholderToken(s));
     }
     obj.metadata = meta;
   }
@@ -298,6 +330,9 @@ function normalizeLlmJsonQuirks(raw: unknown): unknown {
 
 export async function runWithSchemaRepair<T>(params: {
   userId: string;
+  organizationId?: string | null;
+  contractId?: string | null;
+  contractVersionId?: string | number | null;
   provider: ProviderId;
   model: string;
   systemInstruction: string;
@@ -322,6 +357,7 @@ export async function runWithSchemaRepair<T>(params: {
 }> {
   let lastRaw = '';
   let lastError = '';
+  const repairGroupId = crypto.randomUUID();
 
   for (let attempt = 0; attempt <= 2; attempt++) {
     const promptContent =
@@ -329,9 +365,14 @@ export async function runWithSchemaRepair<T>(params: {
         ? params.userContent
         : `${params.userContent}\n\nPREVIOUS OUTPUT FAILED SCHEMA VALIDATION (${lastError}). Return ONLY corrected valid JSON conforming strictly to the schema. Previous invalid output excerpt: ${lastRaw.slice(0, 600)}`;
 
+    let res: Awaited<ReturnType<typeof aiGateway.execute>>;
     try {
-      const res = await aiGateway.execute({
+      res = await aiGateway.execute({
         userId: params.userId,
+        organizationId: params.organizationId ?? null,
+        contractId: params.contractId ?? null,
+        contractVersionId: params.contractVersionId ?? null,
+        parentExecutionId: repairGroupId,
         provider: params.provider,
         model: params.model,
         systemInstruction: params.systemInstruction,
@@ -346,7 +387,11 @@ export async function runWithSchemaRepair<T>(params: {
         signal: params.signal,
         onToken: params.onToken,
       });
+    } catch (gatewayErr) {
+      throw gatewayErr;
+    }
 
+    try {
       lastRaw = res.text;
       const parsed = parseJsonSafe(res.text);
       const normalized = normalizeLlmJsonQuirks(parsed);
@@ -363,8 +408,8 @@ export async function runWithSchemaRepair<T>(params: {
         };
       }
       lastError = validated.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-    } catch (e) {
-      lastError = e instanceof Error ? e.message : 'AI execution error';
+    } catch (parseErr) {
+      lastError = parseErr instanceof Error ? parseErr.message : 'Invalid JSON output';
       if (attempt === 2) {
         throw new Error(`AI execution and schema validation failed for operation ${params.operation}: ${lastError}`);
       }
@@ -470,8 +515,20 @@ export function computeFieldDifferences(params: {
 }
 
 function computeTokenOverlap(a: string, b: string): number {
-  const wordsA = new Set(a.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3));
-  const wordsB = new Set(b.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((w) => w.length > 3));
+  const wordsA = new Set(
+    a
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2)
+  );
+  const wordsB = new Set(
+    b
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2)
+  );
   if (wordsA.size === 0 || wordsB.size === 0) return 0;
   let shared = 0;
   for (const w of wordsA) {
@@ -498,6 +555,7 @@ export class VerificationEngine {
     allowFallback?: boolean;
     skipIndependentVerifier?: boolean;
     skipReason?: string;
+    targetOutputLanguage?: SupportedLanguageCode;
     signal?: AbortSignal;
     onToken?: (delta: string, meta: { provider: ProviderId; model: string }) => void;
   }): Promise<{
@@ -522,6 +580,7 @@ export class VerificationEngine {
       allowFallback,
       skipIndependentVerifier = false,
       skipReason,
+      targetOutputLanguage,
       signal,
       onToken,
     } = params;
@@ -623,15 +682,21 @@ export class VerificationEngine {
       }))
     );
 
+    const targetLangDef = targetOutputLanguage ? getLanguageDefinition(targetOutputLanguage) : null;
+    const langInstruction = targetLangDef
+      ? `\nTarget Output Language: ${targetLangDef.englishName} (${targetLangDef.code}). Write rationale and assessedRecommendation in ${targetLangDef.englishName}, while validating sourceQuotes verbatim in the contract's original language.`
+      : '';
+
     const userContent = PromptRegistry.wrapUntrustedContract(
       fullText.slice(0, 20000),
-      `PRIMARY MODEL (${primaryProvider}:${primaryModel}) FINDINGS TO AUDIT:\n${summaryPayload}\nKeep rationale & assessedRecommendation to 1 concise sentence. Return ONLY JSON: { "assessments": [{ "findingId": string, "agreesWithFinding": boolean, "assessedSeverity": "CRITICAL|HIGH|MEDIUM|LOW|INFORMATIONAL", "assessedCategory": "Legal Risk|Financial Risk|Operational Risk|Compliance Risk|Privacy Risk|Contractual Risk", "evidenceQuoteValid": boolean, "rationale": string, "assessedRecommendation": string, "missingInformation": string|null, "severityDeltaReason": string|null }], "additionalFindings": [] }.`
+      `PRIMARY MODEL (${primaryProvider}:${primaryModel}) FINDINGS TO AUDIT:\n${summaryPayload}${langInstruction}\nKeep rationale & assessedRecommendation to 1 concise sentence. Return ONLY JSON: { "assessments": [{ "findingId": string, "agreesWithFinding": boolean, "assessedSeverity": "CRITICAL|HIGH|MEDIUM|LOW|INFORMATIONAL", "assessedCategory": "Legal Risk|Financial Risk|Operational Risk|Compliance Risk|Privacy Risk|Contractual Risk", "evidenceQuoteValid": boolean, "rationale": string, "assessedRecommendation": string, "missingInformation": string|null, "severityDeltaReason": string|null }], "additionalFindings": [] }.`
     );
 
     let verifierResult: Awaited<ReturnType<typeof runWithSchemaRepair<z.infer<typeof VerifierOutputSchema>>>>;
     try {
       verifierResult = await runWithSchemaRepair({
         userId,
+        contractId: documentId,
         provider: verifierProvider,
         model: verifierModel,
         systemInstruction: verifierPrompt.systemTemplate,
@@ -856,6 +921,7 @@ export class VerificationEngine {
         );
         const adjRes = await runWithSchemaRepair({
           userId,
+          contractId: documentId,
           provider: adjudicatorProvider,
           model: adjudicatorModel,
           systemInstruction: adjPrompt.systemTemplate,
@@ -1044,6 +1110,19 @@ export class VerificationEngine {
       throw new Error('Associated contract document not found.');
     }
 
+    const analysisOrg = analysis.organizationId || doc.organizationId || 'org-default';
+    const userOrg = params.user.organizationId || 'org-default';
+    if (
+      params.user.role !== 'SUPER_ADMIN' &&
+      analysis.ownerId !== params.user.id &&
+      analysisOrg !== userOrg
+    ) {
+      const err: any = new Error('Access denied: contract belongs to another organization.');
+      err.statusCode = 403;
+      err.code = 'ORG_BOUNDARY_DENIED';
+      throw err;
+    }
+
     const [health, modelOverrides] = await Promise.all([
       aiGateway.getRoutingHealthMap(),
       aiGateway.getResolvedDefaultModels(),
@@ -1060,8 +1139,7 @@ export class VerificationEngine {
       models.find(
         (m) =>
           m.configured &&
-          m.availability !== 'UNREACHABLE' &&
-          m.availability !== 'ERROR' &&
+          isModelRoutableStatus(m.availability) &&
           m.provider !== finding.primaryProvider &&
           m.provider !== finding.verifierProvider
       ) ||
@@ -1100,6 +1178,9 @@ export class VerificationEngine {
 
     const adjRes = await runWithSchemaRepair({
       userId: params.user.id,
+      organizationId: doc.organizationId || params.user.organizationId || 'org-default',
+      contractId: doc.id,
+      contractVersionId: doc.currentVersion ?? 1,
       provider: candidate.provider,
       model: candidate.modelId,
       systemInstruction: adjPrompt.systemTemplate,
@@ -1249,6 +1330,20 @@ export class VerificationEngine {
 
     const finding = analysis.findings[findingIdx];
 
+    const doc = await db.findById('documents', analysis.documentId);
+    const analysisOrg = analysis.organizationId || doc?.organizationId || 'org-default';
+    const userOrg = params.user.organizationId || 'org-default';
+    if (
+      params.user.role !== 'SUPER_ADMIN' &&
+      analysis.ownerId !== params.user.id &&
+      analysisOrg !== userOrg
+    ) {
+      const err: any = new Error('Access denied: cannot resolve disagreements outside your organization.');
+      err.statusCode = 403;
+      err.code = 'ORG_BOUNDARY_DENIED';
+      throw err;
+    }
+
     if (
       params.action === 'APPROVE_PRIMARY' ||
       params.action === 'APPROVE_SECONDARY' ||
@@ -1267,6 +1362,7 @@ export class VerificationEngine {
         finding,
         decision: mappedDecision,
         humanConfirmed: params.humanConfirmed,
+        documentOrganizationId: doc?.organizationId,
       });
 
       if (!rule.allowed) {
@@ -1365,6 +1461,7 @@ export class VerificationEngine {
       documentOwnerId: analysis.ownerId,
       reviewerId: params.user.id,
       reviewerName: params.user.name,
+      reviewerRole: params.user.role,
       decision:
         params.action === 'APPROVE_PRIMARY'
           ? 'APPROVED'
@@ -1373,8 +1470,11 @@ export class VerificationEngine {
             : params.action === 'MODIFY_FINAL'
               ? 'SEVERITY_MODIFIED'
               : 'REQUEST_MORE_ANALYSIS',
+      previousStatus: finding.reviewStatus,
+      newStatus: updatedFinding.reviewStatus,
       previousSeverity: finding.severity,
       newSeverity: updatedFinding.severity,
+      assignedReviewerId: updatedFinding.assignedReviewerId ?? null,
       comment: params.action,
       justification: params.notes,
       humanConfirmed: params.humanConfirmed,

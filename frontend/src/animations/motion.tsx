@@ -45,8 +45,8 @@ export function InteractiveCard({
   delay?: number;
 }) {
   const reduced = useReducedMotion();
-  const baseClass = `rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] shadow-xs transition-all ${
-    onClick ? 'cursor-pointer hover:border-[#246BFD]/50 dark:hover:border-[#19D5E8]/50 hover:shadow-md' : ''
+  const baseClass = `rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] shadow-xs transition-all ${
+    onClick ? 'cursor-pointer hover:border-[var(--cg-ac)] hover:shadow-md' : ''
   } ${className}`;
 
   return (

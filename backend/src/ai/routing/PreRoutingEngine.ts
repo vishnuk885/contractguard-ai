@@ -6,8 +6,9 @@ import {
   PreRoutingSummary,
   TokenAnalysisResult,
 } from '../../../../shared/types.ts';
-import { FIXED_ROUTING_MODELS } from '../usage/pricingConfig.ts';
+import { getFixedRoutingModels } from '../usage/pricingConfig.ts';
 import { GeminiProvider } from '../providers/GeminiProvider.ts';
+import { detectDeterministicContradictions } from '../../analysis/DocumentProcessor.ts';
 
 const geminiProviderForTokens = new GeminiProvider();
 
@@ -69,7 +70,7 @@ function countStructuralClauses(text: string, wordCount: number, detectedCategor
 }
 
 export class PreRoutingEngine {
-  static async analyzeContract(text: string, _category: string = 'MSA'): Promise<PreRoutingSummary> {
+  static async analyzeContract(text: string, _category: string = 'Other'): Promise<PreRoutingSummary> {
     const bpe = estimateBpeTokens(text);
     const { wordCount, charCount } = bpe;
     let estTokens = bpe.tokens;
@@ -96,8 +97,9 @@ export class PreRoutingEngine {
       safetyMarginTokens +
       expectedOutputTokens;
 
+    const fixedModels = getFixedRoutingModels();
     const modelChecks = (['LOW', 'HIGH'] as ComplexityLevel[]).map((routingLevel) => {
-      const def = FIXED_ROUTING_MODELS[routingLevel];
+      const def = fixedModels[routingLevel];
       const contextWindow = routingLevel === 'HIGH' ? 1_000_000 : 128_000;
       const maxOutputTokens = routingLevel === 'HIGH' ? 65536 : 32768;
       const usableInputBudget = contextWindow - maxOutputTokens - 1000;
@@ -149,6 +151,10 @@ export class PreRoutingEngine {
       { name: 'Force Majeure', regex: /force majeure|act of god|natural disaster/i },
       { name: 'Warranties', regex: /warranty|warranties|merchantability|fitness for a particular purpose/i },
       { name: 'Subcontracting', regex: /subcontract|sub-contract|subprocessor|third-party vendor/i },
+      { name: 'Employment & Compensation', regex: /\bsalary\b|\bemployer\b|\bemployee\b|at-will|probation|severance|benefits/i },
+      { name: 'Lease & Premises', regex: /\blandlord\b|\btenant\b|\bpremises\b|\bmonthly rent\b|security deposit|sublease/i },
+      { name: 'Supply & Delivery', regex: /\bsupplier\b|\bpurchase order\b|\bdelivery\b|\binspection\b|\breplacement\b/i },
+      { name: 'Loan & Credit', regex: /\bborrower\b|\blender\b|\bprincipal\b|\binterest rate\b|\bcollateral\b/i },
     ];
 
     for (const ck of clauseKeywords) {
@@ -376,6 +382,14 @@ export class PreRoutingEngine {
       });
     }
 
+    // 4b. Deterministic numeric/date/term contradictions across clauses
+    const numericContradictions = detectDeterministicContradictions(text);
+    for (const nc of numericContradictions) {
+      if (!crossClauseConflicts.some((c) => c.conflictId === nc.conflictId)) {
+        crossClauseConflicts.push(nc);
+      }
+    }
+
     // 5. Compute Normalized 0-100 Dimension Scores & Dampening
     const boilerplate = detectRepetitiveBoilerplate(text, wordCount);
     const repetitiveDampeningApplied = boilerplate.isRepetitive && criticalRiskCount === 0;
@@ -430,7 +444,7 @@ export class PreRoutingEngine {
         rawComplexity = highFloor;
       }
       escalationReasons.push(
-        `Critical risk triggers detected (${criticalTriggerLabels.join('; ')}) -> escalated to HIGH complexity (${FIXED_ROUTING_MODELS.HIGH.provider}:${FIXED_ROUTING_MODELS.HIGH.model}).`
+        `Critical risk triggers detected (${criticalTriggerLabels.join('; ')}) -> escalated to HIGH complexity (${fixedModels.HIGH.provider}:${fixedModels.HIGH.model}).`
       );
     } else if (highSeverityConflicts >= 2) {
       const highFloor = Math.max(76, lowMax + 1);
@@ -438,7 +452,7 @@ export class PreRoutingEngine {
         rawComplexity = highFloor;
       }
       escalationReasons.push(
-        `Multiple high-severity cross-clause conflicts (${highSeverityConflicts}) -> escalated to HIGH complexity (${FIXED_ROUTING_MODELS.HIGH.provider}:${FIXED_ROUTING_MODELS.HIGH.model}).`
+        `Multiple high-severity cross-clause conflicts (${highSeverityConflicts}) -> escalated to HIGH complexity (${fixedModels.HIGH.provider}:${fixedModels.HIGH.model}).`
       );
     }
 
@@ -451,7 +465,7 @@ export class PreRoutingEngine {
     const complexityScore = Math.min(100, Math.max(0, rawComplexity));
     const routingLevel: ComplexityLevel = complexityScore <= lowMax ? 'LOW' : 'HIGH';
 
-    const selectedConfig = FIXED_ROUTING_MODELS[routingLevel];
+    const selectedConfig = fixedModels[routingLevel];
 
     const complexityBreakdown: ComplexityAnalysisResult = {
       tokenScore,

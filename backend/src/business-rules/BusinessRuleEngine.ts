@@ -1,10 +1,16 @@
-import { db } from '../db/store.ts';
+import {
+  hasPermission,
+  isOrgWideReader,
+  isOrganizationAdmin,
+  toCanonicalRole,
+} from '../../../shared/rbac.ts';
 import {
   ContractAnalysisRecord,
   DocumentRecord,
   RiskFinding,
   UserDTO,
 } from '../../../shared/types.ts';
+import { db } from '../db/store.ts';
 
 export interface RuleDecision {
   allowed: boolean;
@@ -14,17 +20,71 @@ export interface RuleDecision {
 }
 
 export class BusinessRuleEngine {
-  static canAccessDocument(user: UserDTO, doc: DocumentRecord): RuleDecision {
-    if (user.role === 'LEGAL_REVIEWER') {
-      return { allowed: true, code: 'ROLE_ACCESS_GRANTED', reason: 'Authorized role access' };
+  static isUserAssignedToDocument(
+    userId: string,
+    doc: DocumentRecord,
+    analysesForDoc?: ContractAnalysisRecord[]
+  ): boolean {
+    if (Array.isArray(doc.assignedReviewerIds) && doc.assignedReviewerIds.includes(userId)) {
+      return true;
     }
+    if (Array.isArray(analysesForDoc)) {
+      return analysesForDoc.some(
+        (a) =>
+          a.documentId === doc.id &&
+          Array.isArray(a.findings) &&
+          a.findings.some((f) => f.assignedReviewerId === userId)
+      );
+    }
+    return false;
+  }
+
+  static canAccessDocument(
+    user: UserDTO,
+    doc: DocumentRecord,
+    analysesForDoc?: ContractAnalysisRecord[]
+  ): RuleDecision {
     if (doc.ownerId === user.id) {
       return { allowed: true, code: 'OWNER_ACCESS_GRANTED', reason: 'Document owner access' };
     }
+    const userOrg = user.organizationId || 'org-default';
+    const docOrg = doc.organizationId || 'org-default';
+    if (userOrg !== docOrg) {
+      return {
+        allowed: false,
+        code: 'OWNERSHIP_DENIED',
+        reason: 'Users may only access documents within their organization scope.',
+      };
+    }
+
+    const canonical = toCanonicalRole(user.role);
+    if (hasPermission(user.role, 'contracts:read_org') || isOrgWideReader(user.role)) {
+      return {
+        allowed: true,
+        code: 'ORG_READ_ACCESS_GRANTED',
+        reason: 'Organization-wide read access granted under role permissions.',
+      };
+    }
+
+    if (
+      (canonical === 'MANAGER_REVIEWER' || canonical === 'READ_ONLY_REVIEWER') &&
+      hasPermission(user.role, 'contracts.view_assigned') &&
+      this.isUserAssignedToDocument(user.id, doc, analysesForDoc)
+    ) {
+      return {
+        allowed: true,
+        code: 'ASSIGNED_REVIEWER_ACCESS_GRANTED',
+        reason: 'Assigned Legal Reviewer access granted',
+      };
+    }
+
     return {
       allowed: false,
       code: 'OWNERSHIP_DENIED',
-      reason: 'Users may only access documents they uploaded.',
+      reason:
+        canonical === 'MANAGER_REVIEWER' || canonical === 'READ_ONLY_REVIEWER'
+          ? 'Legal Reviewers may only access contracts they own or contracts explicitly assigned to them.'
+          : 'Standard Users may only access contracts they own.',
     };
   }
 
@@ -33,15 +93,24 @@ export class BusinessRuleEngine {
     doc: DocumentRecord,
     humanConfirmed: boolean
   ): RuleDecision {
+    if (!hasPermission(user.role, 'contracts:delete') && !hasPermission(user.role, 'contracts:delete_own')) {
+      return {
+        allowed: false,
+        code: 'ROLE_DELETE_DENIED',
+        reason: 'Your role does not permit deleting contracts.',
+      };
+    }
+
     const access = this.canAccessDocument(user, doc);
     if (!access.allowed) {
       return access;
     }
-    if (user.role === 'LEGAL_REVIEWER' && doc.ownerId !== user.id) {
+
+    if (doc.ownerId !== user.id && !isOrganizationAdmin(user.role)) {
       return {
         allowed: false,
         code: 'DELETE_OWNERSHIP_DENIED',
-        reason: 'Reviewers cannot delete documents owned by other users.',
+        reason: 'Only contract owners or organization administrators can delete this contract.',
       };
     }
     if (!humanConfirmed) {
@@ -61,15 +130,99 @@ export class BusinessRuleEngine {
     finding: RiskFinding;
     decision: string;
     humanConfirmed: boolean;
+    documentOrganizationId?: string | null;
+    doc?: DocumentRecord | null;
   }): RuleDecision {
-    const { reviewer, analysis, finding, decision, humanConfirmed } = params;
+    const { reviewer, analysis, finding, decision, humanConfirmed, documentOrganizationId, doc } = params;
 
-    // Rule: A reviewer must not approve their own uploaded contract
+    const analysisOrg = analysis.organizationId || documentOrganizationId || 'org-default';
+    const reviewerOrg = reviewer.organizationId || 'org-default';
+    if (analysis.ownerId !== reviewer.id && analysisOrg !== reviewerOrg) {
+      return {
+        allowed: false,
+        code: 'ORG_BOUNDARY_DENIED',
+        reason: 'Access denied: cannot review findings outside your organization.',
+      };
+    }
+
+    const canonical = toCanonicalRole(reviewer.role);
+    // For non-owner Legal Reviewers, enforce explicit assignment (to doc or finding) when doc/finding assignment exists
+    if ((canonical === 'MANAGER_REVIEWER' || canonical === 'READ_ONLY_REVIEWER') && analysis.ownerId !== reviewer.id) {
+      const assignedToFinding = finding.assignedReviewerId === reviewer.id;
+      const assignedToDoc = doc ? this.isUserAssignedToDocument(reviewer.id, doc, [analysis]) : false;
+      const hasAnyFindingAssignee = Boolean(finding.assignedReviewerId);
+      const hasAnyDocAssignees = Boolean(doc && Array.isArray(doc.assignedReviewerIds) && doc.assignedReviewerIds.length > 0);
+      if ((hasAnyFindingAssignee || hasAnyDocAssignees) && !assignedToFinding && !assignedToDoc) {
+        return {
+          allowed: false,
+          code: 'REVIEW_ASSIGNMENT_REQUIRED',
+          reason: 'This finding or contract is assigned to a different Legal Reviewer.',
+        };
+      }
+    }
+
+    // Rule: A reviewer must not approve their own uploaded contract (Separation of Duties)
     if (analysis.ownerId === reviewer.id && decision === 'APPROVED') {
       return {
         allowed: false,
         code: 'SELF_APPROVAL_PROHIBITED',
         reason: 'Separation of duties: a user cannot approve findings on their own contract.',
+      };
+    }
+
+    if (decision === 'REQUEST_EVIDENCE' || decision === 'REQUEST_MORE_ANALYSIS') {
+      if (!hasPermission(reviewer.role, 'reviews.request_evidence')) {
+        return {
+          allowed: false,
+          code: 'REVIEW_PERMISSION_DENIED',
+          reason: 'Your role lacks permission to request additional evidence.',
+        };
+      }
+    } else if (decision === 'ESCALATED') {
+      if (!hasPermission(reviewer.role, 'reviews.escalate')) {
+        return {
+          allowed: false,
+          code: 'REVIEW_PERMISSION_DENIED',
+          reason: 'Your role lacks permission to escalate findings.',
+        };
+      }
+    } else if (decision === 'APPROVED') {
+      if (!hasPermission(reviewer.role, 'reviews.approve')) {
+        return {
+          allowed: false,
+          code: 'REVIEW_PERMISSION_DENIED',
+          reason: 'Your role lacks Legal Reviewer or Organization Admin authority to approve findings.',
+        };
+      }
+    } else if (decision === 'REJECTED') {
+      if (!hasPermission(reviewer.role, 'reviews.reject')) {
+        return {
+          allowed: false,
+          code: 'REVIEW_PERMISSION_DENIED',
+          reason: 'Your role lacks Legal Reviewer or Organization Admin authority to reject findings.',
+        };
+      }
+    } else if (decision === 'MODIFIED' || decision === 'SEVERITY_MODIFIED') {
+      if (!hasPermission(reviewer.role, 'reviews.modify')) {
+        return {
+          allowed: false,
+          code: 'REVIEW_PERMISSION_DENIED',
+          reason: 'Your role lacks Legal Reviewer or Organization Admin authority to modify findings.',
+        };
+      }
+    } else if (decision === 'OVERRIDDEN') {
+      if (!hasPermission(reviewer.role, 'reviews.override')) {
+        return {
+          allowed: false,
+          code: 'REVIEW_PERMISSION_DENIED',
+          reason: 'Your role lacks Legal Reviewer or Organization Admin authority to override findings.',
+        };
+      }
+    } else {
+      return {
+        allowed: false,
+        code: 'REVIEW_PERMISSION_DENIED',
+        reason: 'Unsupported review decision action.',
       };
     }
 
@@ -102,6 +255,74 @@ export class BusinessRuleEngine {
       allowed: true,
       code: 'REVIEW_AUTHORIZED',
       reason: 'Review decision authorized under governance rules.',
+    };
+  }
+
+  static canAssignReviewer(params: {
+    actor: UserDTO;
+    targetReviewer: UserDTO;
+    analysis: ContractAnalysisRecord;
+    documentOrganizationId?: string | null;
+  }): RuleDecision {
+    const { actor, targetReviewer, analysis, documentOrganizationId } = params;
+    const analysisOrg = analysis.organizationId || documentOrganizationId || 'org-default';
+    const actorOrg = actor.organizationId || 'org-default';
+    const targetOrg = targetReviewer.organizationId || 'org-default';
+
+    if (analysis.ownerId !== actor.id && actorOrg !== analysisOrg) {
+      return {
+        allowed: false,
+        code: 'ORG_BOUNDARY_DENIED',
+        reason: 'Cannot assign reviewers for contracts outside your organization.',
+      };
+    }
+
+    // Either has reviews.assign OR is the owner requesting an independent reviewer on their own contract
+    const canAssignPerm = hasPermission(actor.role, 'reviews.assign') || analysis.ownerId === actor.id;
+    if (!canAssignPerm) {
+      return {
+        allowed: false,
+        code: 'REVIEW_PERMISSION_DENIED',
+        reason: 'Your role does not permit assigning reviewers.',
+      };
+    }
+
+    if (targetReviewer.status === 'SUSPENDED') {
+      return {
+        allowed: false,
+        code: 'REVIEWER_SUSPENDED',
+        reason: 'Cannot assign a suspended user as a reviewer.',
+      };
+    }
+
+    if (targetOrg !== analysisOrg) {
+      return {
+        allowed: false,
+        code: 'ORG_BOUNDARY_DENIED',
+        reason: 'Assigned reviewer must belong to the contract organization.',
+      };
+    }
+
+    if (!hasPermission(targetReviewer.role, 'reviews.approve')) {
+      return {
+        allowed: false,
+        code: 'INVALID_REVIEWER_ROLE',
+        reason: 'Assigned reviewer must hold Legal Reviewer or Organization Admin authority.',
+      };
+    }
+
+    if (targetReviewer.id === analysis.ownerId) {
+      return {
+        allowed: false,
+        code: 'SELF_ASSIGNMENT_PROHIBITED',
+        reason: 'Separation of duties: the contract uploader cannot be assigned as the independent reviewer.',
+      };
+    }
+
+    return {
+      allowed: true,
+      code: 'ASSIGNMENT_AUTHORIZED',
+      reason: 'Independent reviewer assignment authorized.',
     };
   }
 

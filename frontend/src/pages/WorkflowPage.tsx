@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Activity,
   AlertCircle,
@@ -21,9 +22,17 @@ import {
 } from '../../../shared/types.ts';
 import { EmptyState, TableSkeleton, useToast } from '../components/UIPrimitives.tsx';
 import { WorkflowVisualDAG } from '../components/workflow/WorkflowVisualDAG.tsx';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatNumber,
+  translateApiError,
+  translateStatus,
+} from '../i18n/formatters.ts';
 import { ApiError, apiRequest, streamApiEvents } from '../services/api.ts';
 
 export function WorkflowPage() {
+  const { t, i18n } = useTranslation();
   const { analysisId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -138,7 +147,10 @@ export function WorkflowPage() {
           }),
         }
       );
-      pushToast('info', `Pipeline run finished with status ${res.analysis.status}`);
+      pushToast(
+        'info',
+        t('workflow.pipelineFinishedToast', { status: translateStatus(res.analysis.status, t) })
+      );
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['analyses-list'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
@@ -147,14 +159,14 @@ export function WorkflowPage() {
       await refetch();
     } catch (err) {
       if (err instanceof ApiError && err.status === 402 && err.data?.analysis?.id) {
-        pushToast('info', 'Monthly budget threshold reached. Authorize run to continue.');
+        pushToast('info', t('workflow.budgetThresholdToast'));
         navigate(`/workflow/${err.data.analysis.id}`);
       } else if (err instanceof ApiError && err.status === 503 && err.data?.analysis?.id) {
-        pushToast('error', err.message || 'AI providers unavailable. Document preserved.');
+        pushToast('error', err.message || t('workflow.providersUnavailableToast'));
         navigate(`/workflow/${err.data.analysis.id}`);
         await refetch();
       } else {
-        pushToast('error', err instanceof Error ? err.message : 'Retry failed');
+        pushToast('error', translateApiError(err, t, 'workflow.retryFailedToast'));
       }
     } finally {
       setRetrying(false);
@@ -200,7 +212,10 @@ export function WorkflowPage() {
       );
 
       const finalStatus = terminalEvent?.analysis?.status || 'COMPLETED';
-      pushToast('success', `Clarification applied. Analysis status: ${finalStatus}`);
+      pushToast(
+        'success',
+        t('workflow.clarificationAppliedToast', { status: translateStatus(finalStatus, t) })
+      );
       setClarifyAnswers({});
       await Promise.all([
         refetch(),
@@ -210,7 +225,7 @@ export function WorkflowPage() {
         queryClient.invalidateQueries({ queryKey: ['review-queue'] }),
       ]);
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Clarification submission failed');
+      pushToast('error', translateApiError(err, t, 'workflow.clarificationFailedToast'));
     } finally {
       setSubmittingClarification(false);
     }
@@ -222,9 +237,9 @@ export function WorkflowPage() {
     return (
       <EmptyState
         icon={GitBranch}
-        title="No workflow executions yet"
-        description="Run a contract analysis to inspect the multi-stage visual DAG, parallel branches, and execution telemetry."
-        actionLabel="Upload Contract"
+        title={t('workflow.emptyTitle')}
+        description={t('workflow.emptyDesc')}
+        actionLabel={t('contracts.uploadNew')}
         onAction={() => navigate('/upload')}
       />
     );
@@ -237,10 +252,10 @@ export function WorkflowPage() {
   return (
     <div className="space-y-6">
       {/* Header & Selector */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 shadow-xs">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-xl font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-            Workflow Trace
+          <h1 className="text-xl font-display font-bold text-[var(--cg-fg)]">
+            {t('workflow.title')}
           </h1>
           <select
             value={selectedAnalysisId}
@@ -249,12 +264,12 @@ export function WorkflowPage() {
               setSelectedAnalysisId(e.target.value);
               navigate(`/workflow/${e.target.value}`);
             }}
-            aria-label="Workflow Run"
-            className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] focus:outline-none focus:border-[#246BFD]"
+            aria-label={t('workflow.selectRunAria')}
+            className="px-3 py-2 text-xs sm:text-sm rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus:outline-none focus:border-[var(--cg-ac)]"
           >
             {listData.analyses.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.documentName} · {a.status} · {new Date(a.createdAt).toLocaleString()}
+                {a.documentName} · {translateStatus(a.status, t)} · {formatDateTime(a.createdAt, i18n.language)}
               </option>
             ))}
           </select>
@@ -266,9 +281,9 @@ export function WorkflowPage() {
               type="button"
               onClick={() => handleRetry(true)}
               disabled={retrying}
-              className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[#F97316] hover:bg-[#EA580C] text-white whitespace-nowrap transition-colors shadow-xs"
+              className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[var(--cg-hi)] hover:brightness-105 text-[var(--cg-acfg)] whitespace-nowrap transition-colors"
             >
-              Authorize Budget &amp; Run
+              {t('workflow.authorizeBudgetRun')}
             </button>
           )}
           {wfData?.analysisStatus === 'FAILED' && (
@@ -276,65 +291,65 @@ export function WorkflowPage() {
               type="button"
               onClick={() => handleRetry(true, true)}
               disabled={retrying}
-              className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] text-white whitespace-nowrap transition-colors shadow-xs disabled:opacity-50"
+              className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap transition-colors"
             >
-              Re-run with Fallback
+              {t('workflow.rerunWithFallback')}
             </button>
           )}
           <button
             type="button"
             onClick={() => navigate(`/analysis/${selectedAnalysisId}`)}
-            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#070B1E] hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] text-[#0B1230] dark:text-[#F1F5FD] whitespace-nowrap"
+            className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg2)] hover:bg-[var(--cg-bg)] text-[var(--cg-fg)] whitespace-nowrap"
           >
-            Open Analysis
+            {t('workflow.openAnalysis')}
           </button>
           <button
             type="button"
             onClick={() => handleRetry(false)}
             disabled={retrying}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] hover:bg-[#EDF1FA] dark:bg-[#070B1E] dark:hover:bg-[#15204B] text-[#0B1230] dark:text-[#F1F5FD] whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] hover:bg-[var(--cg-bg)] text-[var(--cg-fg)] whitespace-nowrap transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#246BFD] dark:text-[#19D5E8] ${retrying ? 'animate-spin' : ''}`} />
-            <span>{retrying ? 'Retrying...' : 'Re-run Pipeline'}</span>
+            <RefreshCw className={`w-3.5 h-3.5 text-[var(--cg-ac)] ${retrying ? 'animate-spin' : ''}`} />
+            <span>{retrying ? t('workflow.retrying') : t('workflow.rerunPipeline')}</span>
           </button>
         </div>
       </div>
 
       {/* Interactive Clarification Gate Form (Condition A) */}
       {wfData?.analysisStatus === 'AWAITING_CLARIFICATION' && clarification && (
-        <div className="rounded-xl border border-[#F97316]/45 bg-[#F97316]/8 dark:bg-[#F97316]/12 p-5 space-y-4 shadow-xs">
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-hi)]/45 bg-[var(--cg-hib)] p-5 space-y-4 shadow-xs">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <HelpCircle className="w-5 h-5 text-[#F97316] dark:text-[#FB923C] shrink-0 mt-0.5" />
+              <HelpCircle className="w-5 h-5 text-[var(--cg-hi)] shrink-0 mt-0.5" />
               <div>
-                <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-                  Clarification Required
+                <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+                  {t('workflow.clarificationRequired')}
                 </h2>
-                <p className="text-xs text-[#5A6786] dark:text-[#96A7CC] mt-0.5">
+                <p className="text-xs text-[var(--cg-mu)] mt-0.5">
                   {clarification.reason}
                 </p>
               </div>
             </div>
-            <span className="text-xs font-mono font-semibold text-[#F97316] dark:text-[#FB923C]">
-              AWAITING CLARIFICATION
+            <span className="text-xs font-mono font-semibold text-[var(--cg-hi)]">
+              {t('workflow.awaitingClarification')}
             </span>
           </div>
 
           <div className="space-y-3">
             {clarification.questions.map((q) => (
               <div key={q.questionId} className="space-y-1">
-                <label className="block text-xs font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                  {q.prompt} {q.required && <span className="text-[#E5484D]">*</span>}
+                <label className="block text-xs font-semibold text-[var(--cg-fg)]">
+                  {q.prompt} {q.required && <span className="text-[var(--cg-hi)]">*</span>}
                 </label>
-                <p className="text-[11px] text-[#5A6786] dark:text-[#96A7CC]">{q.reason}</p>
+                <p className="text-[11px] text-[var(--cg-mu)]">{q.reason}</p>
                 <input
                   type="text"
                   value={clarifyAnswers[q.questionId] || ''}
                   onChange={(e) =>
                     setClarifyAnswers((prev) => ({ ...prev, [q.questionId]: e.target.value }))
                   }
-                  placeholder="Enter missing terms..."
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] focus:outline-none focus:border-[#246BFD]"
+                  placeholder={t('workflow.enterMissingTerms')}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg2)] text-[var(--cg-fg)] focus:outline-none focus:border-[var(--cg-ac)]"
                 />
               </div>
             ))}
@@ -345,17 +360,17 @@ export function WorkflowPage() {
               type="button"
               disabled={submittingClarification}
               onClick={() => handleSubmitClarification(false)}
-              className="px-4 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] text-white hover:brightness-105 disabled:opacity-50"
+              className="px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50"
             >
-              {submittingClarification ? 'Resuming...' : 'Submit & Resume'}
+              {submittingClarification ? t('workflow.resuming') : t('workflow.submitResume')}
             </button>
             <button
               type="button"
               disabled={submittingClarification}
               onClick={() => handleSubmitClarification(true)}
-              className="px-3.5 py-2 text-xs font-medium rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#F5F7FC] disabled:opacity-50"
+              className="px-3.5 py-2 text-xs font-medium rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg2)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] disabled:opacity-50"
             >
-              Analyze Anyway
+              {t('workflow.analyzeAnyway')}
             </button>
           </div>
         </div>
@@ -364,40 +379,44 @@ export function WorkflowPage() {
       {/* Telemetry & Routing Summary Strip */}
       {wf && (
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-4">
-            <div className="text-xs text-[#5A6786] dark:text-[#96A7CC] flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-[#246BFD]" />
-              <span>Overall Status</span>
+          <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-4">
+            <div className="text-xs text-[var(--cg-mu)] flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-[var(--cg-ac)]" />
+              <span>{t('workflow.overallStatus')}</span>
             </div>
-            <div className="mt-1 text-base font-bold font-mono text-[#0B1230] dark:text-[#F1F5FD]">
-              {wf.overallStatus}
+            <div className="mt-1 text-base font-bold font-mono text-[var(--cg-fg)]">
+              {translateStatus(wf.overallStatus, t)}
             </div>
           </div>
-          <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-4">
-            <div className="text-xs text-[#5A6786] dark:text-[#96A7CC] flex items-center gap-1.5">
-              <Layers className="w-3.5 h-3.5 text-[#7957FF]" />
-              <span>Execution Pattern</span>
+          <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-4">
+            <div className="text-xs text-[var(--cg-mu)] flex items-center gap-1.5">
+              <Layers className="w-3.5 h-3.5 text-[var(--cg-ac)]" />
+              <span>{t('workflow.executionPattern')}</span>
             </div>
-            <div className="mt-1 text-base font-bold font-mono uppercase text-[#0B1230] dark:text-[#F1F5FD]">
+            <div className="mt-1 text-base font-bold font-mono uppercase text-[var(--cg-fg)]">
               {wf.executionPattern || 'combined'}
             </div>
           </div>
-          <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-4">
-            <div className="text-xs text-[#5A6786] dark:text-[#96A7CC]">Nodes Completed</div>
-            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#13A878] dark:text-[#34D399]">
-              {metrics ? `${metrics.completedNodes}/${metrics.totalNodes}` : `${wf.stages.filter((s) => s.status === 'COMPLETED').length}/${wf.stages.length}`}
+          <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-4">
+            <div className="text-xs text-[var(--cg-mu)]">{t('workflow.nodesCompleted')}</div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[var(--cg-lo)]">
+              {metrics
+                ? `${formatNumber(metrics.completedNodes, i18n.language)}/${formatNumber(metrics.totalNodes, i18n.language)}`
+                : `${formatNumber(wf.stages.filter((s) => s.status === 'COMPLETED').length, i18n.language)}/${formatNumber(wf.stages.length, i18n.language)}`}
             </div>
           </div>
-          <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-4">
-            <div className="text-xs text-[#5A6786] dark:text-[#96A7CC]">Total Tokens</div>
-            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
-              {metrics ? metrics.totalTokens.toLocaleString() : '—'}
+          <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-4">
+            <div className="text-xs text-[var(--cg-mu)]">{t('workflow.totalTokens')}</div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[var(--cg-fg)]">
+              {metrics ? formatNumber(metrics.totalTokens, i18n.language) : '—'}
             </div>
           </div>
-          <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-4">
-            <div className="text-xs text-[#5A6786] dark:text-[#96A7CC]">Elapsed / Est. Cost</div>
-            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
-              {metrics ? `${metrics.totalDurationMs}ms · $${metrics.estimatedCostUsd.toFixed(4)}` : '—'}
+          <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-4">
+            <div className="text-xs text-[var(--cg-mu)]">{t('workflow.elapsedCost')}</div>
+            <div className="mt-1 text-base font-bold font-mono tabular-nums text-[var(--cg-fg)]">
+              {metrics
+                ? `${formatNumber(metrics.totalDurationMs, i18n.language)}ms · ${formatCurrency(metrics.estimatedCostUsd, i18n.language, 'USD', 4)}`
+                : '—'}
             </div>
           </div>
         </div>
@@ -414,19 +433,19 @@ export function WorkflowPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Stage Inspector */}
-            <div className="lg:col-span-7 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-4 shadow-xs">
-              <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F4] dark:border-[#1E2A4A] pb-3">
+            <div className="lg:col-span-7 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-4 shadow-xs">
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--cg-bd)] pb-3">
                 <div>
-                  <div className="text-xs font-mono text-[#246BFD] dark:text-[#19D5E8]">
-                    STAGE INSPECTOR · {activeNode?.stageType}
+                  <div className="text-xs font-mono text-[var(--cg-ac)]">
+                    {t('workflow.stageInspectorPrefix', { type: activeNode?.stageType })}
                   </div>
-                  <h3 className="text-base font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-                    {activeNode?.label || 'Select a DAG node'}
+                  <h3 className="text-base font-display font-bold text-[var(--cg-fg)]">
+                    {activeNode?.label || t('workflow.selectDagNode')}
                   </h3>
                 </div>
                 {activeNode && (
-                  <span className="text-xs font-mono font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                    {activeNode.status}
+                  <span className="text-xs font-mono font-semibold text-[var(--cg-fg)]">
+                    {translateStatus(activeNode.status, t)}
                   </span>
                 )}
               </div>
@@ -434,54 +453,67 @@ export function WorkflowPage() {
               {activeNode && (
                 <div className="space-y-3 text-xs">
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                      <div className="text-[#5A6786] dark:text-[#96A7CC]">Execution Mode</div>
-                      <div className="font-mono font-semibold mt-0.5 text-[#0B1230] dark:text-[#F1F5FD]">
+                    <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                      <div className="text-[var(--cg-mu)]">{t('workflow.executionMode')}</div>
+                      <div className="font-mono font-semibold mt-0.5 text-[var(--cg-fg)]">
                         {activeNode.executionType}
                         {activeNode.parallelGroup ? ` (${activeNode.parallelGroup})` : ''}
                       </div>
                     </div>
-                    <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                      <div className="text-[#5A6786] dark:text-[#96A7CC]">Assigned Model</div>
-                      <div className="font-mono font-semibold mt-0.5 truncate text-[#0B1230] dark:text-[#F1F5FD]">
+                    <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                      <div className="text-[var(--cg-mu)]">{t('workflow.assignedModel')}</div>
+                      <div className="font-mono font-semibold mt-0.5 truncate text-[var(--cg-fg)]">
                         {activeNode.selectedProvider
                           ? `${activeNode.selectedProvider}:${activeNode.selectedModel}`
-                          : activeNode.selectedModel || 'Deterministic Engine'}
+                          : activeNode.selectedModel || t('workflow.deterministicEngine')}
                       </div>
                     </div>
-                    <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                      <div className="text-[#5A6786] dark:text-[#96A7CC]">Validation, Retries &amp; Tokens</div>
-                      <div className="font-mono font-semibold mt-0.5 tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
-                        {activeNode.validationStatus} · {activeNode.retryCount} retry
-                        {activeNode.tokensUsed ? ` · ${activeNode.tokensUsed.toLocaleString()} tok` : ''}
+                    <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                      <div className="text-[var(--cg-mu)]">
+                        {t('workflow.validationRetriesTokens')}
+                      </div>
+                      <div className="font-mono font-semibold mt-0.5 tabular-nums text-[var(--cg-fg)]">
+                        {translateStatus(activeNode.validationStatus, t)} · {activeNode.retryCount}{' '}
+                        {t('workflow.retryWord')}
+                        {activeNode.tokensUsed
+                          ? ` · ${formatNumber(activeNode.tokensUsed, i18n.language)} ${t('verification.tokensUnit')}`
+                          : ''}
                       </div>
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A] space-y-1.5">
-                    <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">Dependencies</div>
-                    <div className="font-mono text-[#5A6786] dark:text-[#96A7CC]">
-                      {activeNode.dependencies.length > 0 ? activeNode.dependencies.join(' -> ') : 'Root intake node'}
+                  <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)] space-y-1.5">
+                    <div className="font-semibold text-[var(--cg-fg)]">
+                      {t('workflow.dependencies')}
+                    </div>
+                    <div className="font-mono text-[var(--cg-mu)]">
+                      {activeNode.dependencies.length > 0
+                        ? activeNode.dependencies.join(' -> ')
+                        : t('workflow.rootIntakeNode')}
                     </div>
                   </div>
 
                   {activeNode.inputSummary && (
-                    <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A] space-y-1">
-                      <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">Scoped Context Input</div>
-                      <p className="text-[#5A6786] dark:text-[#96A7CC]">{activeNode.inputSummary}</p>
+                    <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)] space-y-1">
+                      <div className="font-semibold text-[var(--cg-fg)]">
+                        {t('workflow.scopedContextInput')}
+                      </div>
+                      <p className="text-[var(--cg-mu)]">{activeNode.inputSummary}</p>
                     </div>
                   )}
 
                   {activeNode.outputSummary && (
-                    <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A] space-y-1">
-                      <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">Stage Output Summary</div>
-                      <p className="text-[#5A6786] dark:text-[#96A7CC]">{activeNode.outputSummary}</p>
+                    <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)] space-y-1">
+                      <div className="font-semibold text-[var(--cg-fg)]">
+                        {t('workflow.stageOutputSummary')}
+                      </div>
+                      <p className="text-[var(--cg-mu)]">{activeNode.outputSummary}</p>
                     </div>
                   )}
 
                   {activeNode.errorDetails && (
-                    <div className="p-3 rounded-lg border border-[#E5484D]/40 bg-[#E5484D]/10 text-[#E5484D] dark:text-[#F87171]">
-                      <div className="font-semibold">Failure / Skip Reason</div>
+                    <div className="p-3 rounded-lg border border-[var(--cg-hi)]/40 bg-[var(--cg-hib)] text-[var(--cg-hi)]">
+                      <div className="font-semibold">{t('workflow.failureSkipReason')}</div>
                       <p className="mt-0.5">{activeNode.errorDetails}</p>
                     </div>
                   )}
@@ -490,41 +522,41 @@ export function WorkflowPage() {
             </div>
 
             {/* Conditional Rules Trace A-F */}
-            <div className="lg:col-span-5 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-3 shadow-xs">
-              <div className="flex items-center gap-2 border-b border-[#E2E8F4] dark:border-[#1E2A4A] pb-3">
-                <ShieldCheck className="w-4 h-4 text-[#13A878] dark:text-[#2DD4BF]" />
-                <h3 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-                  Conditional Branch Rules (A–F)
+            <div className="lg:col-span-5 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-3 shadow-xs">
+              <div className="flex items-center gap-2 border-b border-[var(--cg-bd)] pb-3">
+                <ShieldCheck className="w-4 h-4 text-[var(--cg-lo)]" />
+                <h3 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+                  {t('workflow.conditionalRulesTitle')}
                 </h3>
               </div>
 
               {!wf?.conditionalTraces?.length ? (
-                <p className="text-xs text-[#5A6786] dark:text-[#96A7CC]">
-                  No conditional rule traces yet.
+                <p className="text-xs text-[var(--cg-mu)]">
+                  {t('workflow.noConditionalTraces')}
                 </p>
               ) : (
                 <div className="space-y-2.5">
                   {wf.conditionalTraces.map((tr) => (
                     <div
                       key={tr.ruleCode}
-                      className="p-3 rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-xs space-y-1"
+                      className="p-3 rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-xs space-y-1"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
+                        <span className="font-semibold text-[var(--cg-fg)]">
                           {tr.ruleCode.replace('_', ' ')} · {tr.ruleName}
                         </span>
                         <span
                           className={`font-mono font-semibold ${
-                            tr.triggered
-                              ? 'text-[#F97316] dark:text-[#FB923C]'
-                              : 'text-[#5A6786] dark:text-[#96A7CC]'
-                          }`}
+ tr.triggered
+ ? 'text-[var(--cg-hi)]'
+ : 'text-[var(--cg-mu)]'
+ }`}
                         >
-                          {tr.triggered ? 'TRIGGERED' : 'CLEAR'}
+                          {translateStatus(tr.triggered ? 'TRIGGERED' : 'CLEAR', t)}
                         </span>
                       </div>
-                      <p className="text-[#5A6786] dark:text-[#96A7CC]">{tr.reason}</p>
-                      <div className="font-mono text-[11px] text-[#246BFD] dark:text-[#19D5E8]">
+                      <p className="text-[var(--cg-mu)]">{tr.reason}</p>
+                      <div className="font-mono text-[11px] text-[var(--cg-ac)]">
                         {tr.actionTaken}
                       </div>
                     </div>
@@ -537,154 +569,180 @@ export function WorkflowPage() {
       )}
 
       {wf?.routingDecision && (
-        <div className="rounded-xl border border-[#246BFD]/30 dark:border-[#246BFD]/40 bg-white dark:bg-[#0F1738] p-5 space-y-3 shadow-xs">
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-ac)]/45 bg-[var(--cg-bg2)] p-5 space-y-3 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-xs font-semibold text-[#246BFD] dark:text-[#19D5E8]">
-              Routing Decision ({wf.routingDecision.routingPolicyVersion}) ·{' '}
-              {selectedAnalysis?.routingMode ||
-                (selectedAnalysis?.selectionMode === 'manual' ? 'MANUAL' : 'AUTO')}
+            <div className="text-xs font-semibold text-[var(--cg-ac)]">
+              {t('workflow.routingDecisionTitle', {
+                version: wf.routingDecision.routingPolicyVersion,
+                mode:
+                  selectedAnalysis?.routingMode ||
+                  (selectedAnalysis?.selectionMode === 'manual' ? 'MANUAL' : 'AUTO'),
+              })}
             </div>
             {(wf.routingDecision.routingLevel || wf.routingDecision.complexityScore !== undefined) && (
-              <div className="text-xs font-mono font-semibold text-[#0B1230] dark:text-[#F1F5FD] tabular-nums">
-                Level: {selectedAnalysis?.complexityLevel || wf.routingDecision.routingLevel || '—'} · Complexity:{' '}
-                {wf.routingDecision.complexityScore ?? '—'}/100 ·{' '}
-                {selectedAnalysis?.actualAnalysisProvider || wf.routingDecision.selectedProvider}:
-                {selectedAnalysis?.actualAnalysisModel || wf.routingDecision.selectedModel}
+              <div className="text-xs font-mono font-semibold text-[var(--cg-fg)] tabular-nums">
+                {t('workflow.complexityLevelSummary', {
+                  level: selectedAnalysis?.complexityLevel || wf.routingDecision.routingLevel || '—',
+                  score: wf.routingDecision.complexityScore ?? '—',
+                  model: `${selectedAnalysis?.actualAnalysisProvider || wf.routingDecision.selectedProvider}:${
+                    selectedAnalysis?.actualAnalysisModel || wf.routingDecision.selectedModel
+                  }`,
+                })}
               </div>
             )}
           </div>
-          <p className="text-sm font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
+          <p className="text-sm font-semibold text-[var(--cg-fg)]">
             {selectedAnalysis?.routingReason || wf.routingDecision.selectionReason}
           </p>
 
           {selectedAnalysis?.manualOverrideWarning && (
-            <div className="p-2.5 rounded-lg border border-[#F5B942]/50 bg-[#F5B942]/10 text-xs text-[#C4820A] dark:text-[#FBBF24]">
-              <strong>Manual Override:</strong> {selectedAnalysis.manualOverrideWarning}
+            <div className="p-2.5 rounded-lg border border-[var(--cg-md)]/50 bg-[var(--cg-mdb)] text-xs text-[var(--cg-md)]">
+              <strong>{t('workflow.manualOverridePrefix')}</strong> {selectedAnalysis.manualOverrideWarning}
             </div>
           )}
 
           {selectedAnalysis && (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs font-mono">
-              <div className="p-2.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[10px] text-[#5A6786] dark:text-[#96A7CC]">Recommended</div>
-                <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] truncate">
+              <div className="p-2.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[10px] text-[var(--cg-mu)]">{t('workflow.recommended')}</div>
+                <div className="font-semibold text-[var(--cg-fg)] truncate">
                   {selectedAnalysis.recommendedProvider || wf.routingDecision.selectedProvider}:
                   {selectedAnalysis.recommendedModel || wf.routingDecision.selectedModel}
                 </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[10px] text-[#5A6786] dark:text-[#96A7CC]">Selected Primary</div>
-                <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] truncate">
+              <div className="p-2.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[10px] text-[var(--cg-mu)]">{t('workflow.selectedPrimary')}</div>
+                <div className="font-semibold text-[var(--cg-fg)] truncate">
                   {selectedAnalysis.selectedPrimaryProvider || wf.routingDecision.selectedProvider}:
                   {selectedAnalysis.selectedPrimaryModel || wf.routingDecision.selectedModel}
-                  {selectedAnalysis.primaryExecutionStatus ? ` (${selectedAnalysis.primaryExecutionStatus})` : ''}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[10px] text-[#5A6786] dark:text-[#96A7CC]">Mutual Failover</div>
-                <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] truncate">
-                  {selectedAnalysis.fallbackProvider
-                    ? `${selectedAnalysis.fallbackProvider}:${selectedAnalysis.fallbackModel}`
-                    : 'None'}
-                  {selectedAnalysis.fallbackAttempted
-                    ? ` · ${selectedAnalysis.fallbackExecutionStatus || 'ATTEMPTED'}`
+                  {selectedAnalysis.primaryExecutionStatus
+                    ? ` (${translateStatus(selectedAnalysis.primaryExecutionStatus, t)})`
                     : ''}
                 </div>
               </div>
-              <div className="p-2.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[10px] text-[#5A6786] dark:text-[#96A7CC]">Independent Verifier</div>
-                <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] truncate">
+              <div className="p-2.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[10px] text-[var(--cg-mu)]">{t('workflow.mutualFailover')}</div>
+                <div className="font-semibold text-[var(--cg-fg)] truncate">
+                  {selectedAnalysis.fallbackProvider
+                    ? `${selectedAnalysis.fallbackProvider}:${selectedAnalysis.fallbackModel}`
+                    : t('common.none')}
+                  {selectedAnalysis.fallbackAttempted
+                    ? ` · ${translateStatus(selectedAnalysis.fallbackExecutionStatus || 'ATTEMPTED', t)}`
+                    : ''}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[10px] text-[var(--cg-mu)]">{t('workflow.independentVerifier')}</div>
+                <div className="font-semibold text-[var(--cg-fg)] truncate">
                   {selectedAnalysis.independentVerificationAvailable && selectedAnalysis.verifierProvider
                     ? `${selectedAnalysis.verifierProvider}:${selectedAnalysis.verifierModel}`
-                    : 'openrouter (UNAVAILABLE)'}
+                    : selectedAnalysis.verifierProvider
+                      ? `${selectedAnalysis.verifierProvider}:${selectedAnalysis.verifierModel} (${translateStatus('SKIPPED', t)})`
+                      : `openrouter (${translateStatus('UNAVAILABLE', t)})`}
                 </div>
               </div>
             </div>
           )}
 
-          <div className="text-xs font-mono text-[#5A6786] dark:text-[#96A7CC] flex flex-wrap gap-5 tabular-nums">
-            <span>Est. Token Budget: {wf.routingDecision.estimatedTokens.toLocaleString()}</span>
+          <div className="text-xs font-mono text-[var(--cg-mu)] flex flex-wrap gap-5 tabular-nums">
             <span>
-              Est. Cost:{' '}
-              {wf.routingDecision.estimatedCostUsd !== null
-                ? `$${wf.routingDecision.estimatedCostUsd.toFixed(6)}`
-                : 'Unknown pricing'}
+              {t('workflow.estTokenBudget', {
+                tokens: formatNumber(wf.routingDecision.estimatedTokens, i18n.language),
+              })}
             </span>
-            <span>Rejected Alternatives: {wf.routingDecision.rejectedAlternatives.length}</span>
+            <span>
+              {t('workflow.estCost', {
+                cost:
+                  wf.routingDecision.estimatedCostUsd !== null
+                    ? formatCurrency(wf.routingDecision.estimatedCostUsd, i18n.language, 'USD', 6)
+                    : t('workflow.unknownPricing'),
+              })}
+            </span>
+            <span>
+              {t('workflow.rejectedAlternatives', {
+                count: wf.routingDecision.rejectedAlternatives.length,
+              })}
+            </span>
           </div>
         </div>
       )}
 
       {/* Classic 13-Stage Execution Trace */}
       {wf && (
-        <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] overflow-hidden shadow-xs">
-          <div className="px-5 py-4 border-b border-[#E2E8F4] dark:border-[#1E2A4A] flex items-center justify-between">
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Stage Audit Trail
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] overflow-hidden shadow-xs">
+          <div className="px-5 py-4 border-b border-[var(--cg-bd)] flex items-center justify-between">
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('workflow.stageAuditTrail')}
             </h2>
             <span
               className={`text-xs font-mono font-semibold ${
-                wf.overallStatus === 'COMPLETED'
-                  ? 'text-[#13A878] dark:text-[#34D399]'
-                  : wf.overallStatus === 'FAILED'
-                    ? 'text-[#E5484D] dark:text-[#F87171]'
-                    : 'text-[#246BFD] dark:text-[#19D5E8]'
-              }`}
+ wf.overallStatus === 'COMPLETED'
+ ? 'text-[var(--cg-lo)]'
+ : wf.overallStatus === 'FAILED'
+ ? 'text-[var(--cg-hi)]'
+ : 'text-[var(--cg-ac)]'
+ }`}
             >
-              Overall: {wf.overallStatus}
+              {t('workflow.overallPrefix', { status: translateStatus(wf.overallStatus, t) })}
             </span>
           </div>
 
-          <div className="divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A]">
+          <div className="divide-y divide-[var(--cg-bd)]">
             {wf.stages.map((st) => (
               <div
                 key={st.taskId}
-                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F5F7FC]/60 dark:hover:bg-[#15204B]/40 transition-colors"
+                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[var(--cg-bg)] transition-colors"
               >
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5 shrink-0">
                     {st.status === 'COMPLETED' ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#13A878] dark:text-[#34D399]" />
+                      <CheckCircle2 className="w-4 h-4 text-[var(--cg-lo)]" />
                     ) : st.status === 'FAILED' || st.status === 'AWAITING_AUTH' ? (
-                      <AlertCircle className="w-4 h-4 text-[#E5484D] dark:text-[#F87171]" />
+                      <AlertCircle className="w-4 h-4 text-[var(--cg-hi)]" />
                     ) : (
-                      <Clock className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8]" />
+                      <Clock className="w-4 h-4 text-[var(--cg-ac)]" />
                     )}
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                      <span className="font-mono text-[#246BFD] dark:text-[#19D5E8] mr-1.5">
+                    <div className="text-sm font-semibold text-[var(--cg-fg)]">
+                      <span className="font-mono text-[var(--cg-ac)] me-1.5">
                         {String(st.stepNumber).padStart(2, '0')}.
                       </span>
                       {st.stage.replace(/_/g, ' ')}
                     </div>
                     {st.details && (
-                      <p className="text-xs text-[#5A6786] dark:text-[#96A7CC] mt-0.5">{st.details}</p>
+                      <p className="text-xs text-[var(--cg-mu)] mt-0.5">{st.details}</p>
                     )}
                     {st.errorDetails && (
-                      <p className="text-xs text-[#E5484D] dark:text-[#F87171] mt-1">{st.errorDetails}</p>
+                      <p className="text-xs text-[var(--cg-hi)] mt-1">{st.errorDetails}</p>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[#5A6786] dark:text-[#96A7CC] shrink-0 tabular-nums">
+                <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[var(--cg-mu)] shrink-0 tabular-nums">
                   {st.provider && (
-                    <span className="text-[#7957FF] dark:text-[#A78BFA]">
+                    <span className="text-[var(--cg-ac)]">
                       {st.provider}:{st.model}
                     </span>
                   )}
-                  <span>Validation: {st.validationStatus}</span>
-                  <span>{st.durationMs !== null && st.durationMs !== undefined ? `${st.durationMs}ms` : '—'}</span>
+                  <span>
+                    {t('workflow.validationPrefix', { status: translateStatus(st.validationStatus, t) })}
+                  </span>
+                  <span>
+                    {st.durationMs !== null && st.durationMs !== undefined
+                      ? `${formatNumber(st.durationMs, i18n.language)}ms`
+                      : '—'}
+                  </span>
                   <span
                     className={`font-semibold ${
-                      st.status === 'COMPLETED'
-                        ? 'text-[#13A878] dark:text-[#34D399]'
-                        : st.status === 'FAILED' || st.status === 'AWAITING_AUTH'
-                          ? 'text-[#E5484D] dark:text-[#F87171]'
-                          : 'text-[#0B1230] dark:text-[#F1F5FD]'
-                    }`}
+ st.status === 'COMPLETED'
+ ? 'text-[var(--cg-lo)]'
+ : st.status === 'FAILED' || st.status === 'AWAITING_AUTH'
+ ? 'text-[var(--cg-hi)]'
+ : 'text-[var(--cg-fg)]'
+ }`}
                   >
-                    {st.status}
+                    {translateStatus(st.status, t)}
                   </span>
                 </div>
               </div>

@@ -1,10 +1,10 @@
-import { env } from '../../config/env.ts';
 import { db } from '../../db/store.ts';
-import { ComplexityLevel, ModelMetadata, ProviderId } from '../../../../shared/types.ts';
-import { normalizeGeminiModelId } from '../providers/GeminiProvider.ts';
+import { ComplexityLevel, ModelMetadata, ProviderHealthStatus, ProviderId } from '../../../../shared/types.ts';
 import {
-  FIXED_ROUTING_MODELS,
-  INDEPENDENT_VERIFICATION_MODEL,
+  getActiveGeminiModel,
+  getActiveGroqModel,
+  getActiveOllamaModel,
+  getActiveOpenRouterModel,
   getPricingForModel,
 } from '../usage/pricingConfig.ts';
 
@@ -26,83 +26,93 @@ interface BaseModelDef {
   outputCostPer1MTokensUsd: number | null;
 }
 
-const activePrimaryGemini = normalizeGeminiModelId(process.env.GEMINI_MODEL || env.GEMINI_MODEL);
+function getBaseModels(modelOverrides?: Partial<Record<ProviderId, string>>): BaseModelDef[] {
+  const groqModel = modelOverrides?.groq?.trim() || getActiveGroqModel();
+  const geminiModel = modelOverrides?.gemini?.trim() || getActiveGeminiModel();
+  const openrouterModel = modelOverrides?.openrouter?.trim() || getActiveOpenRouterModel();
+  const ollamaModel = modelOverrides?.ollama?.trim() || getActiveOllamaModel();
 
-const BASE_MODELS: BaseModelDef[] = [
-  {
-    provider: 'groq',
-    modelId: FIXED_ROUTING_MODELS.LOW.model,
-    displayName: 'OpenAI GPT-OSS-120B (Groq)',
-    family: 'OpenAI',
-    routingLevel: 'LOW',
-    contextWindow: 128000,
-    maxOutputTokens: 32768,
-    capabilities: ['structured_json', 'fast_inference', 'low_complexity_primary', 'mutual_fallback'],
-    roleSuitability: ['PRIMARY'],
-    privacyClassification: 'CLOUD_API',
-    pricingKnown: true,
-    inputCostPer1MTokensUsd: 0.59,
-    outputCostPer1MTokensUsd: 0.79,
-  },
-  {
-    provider: 'gemini',
-    modelId: activePrimaryGemini,
-    displayName: activePrimaryGemini === 'gemini-4-hydrogen' ? 'Gemini 4 Hydrogen' : `Gemini (${activePrimaryGemini})`,
-    family: 'Gemini',
-    routingLevel: 'HIGH',
-    contextWindow: 1000000,
-    maxOutputTokens: 65536,
-    capabilities: ['structured_json', 'long_context', 'high_complexity_primary', 'reasoning', 'mutual_fallback'],
-    roleSuitability: ['PRIMARY'],
-    privacyClassification: 'CLOUD_API',
-    pricingKnown: true,
-    inputCostPer1MTokensUsd: 0.15,
-    outputCostPer1MTokensUsd: 0.6,
-  },
-  {
-    provider: 'openrouter',
-    modelId: INDEPENDENT_VERIFICATION_MODEL.model,
-    displayName: 'OpenAI GPT-4o-mini (OpenRouter)',
-    family: 'OpenAI/OpenRouter',
-    routingLevel: null,
-    contextWindow: 128000,
-    maxOutputTokens: 16384,
-    capabilities: ['structured_json', 'independent_verification', 'cross_clause_reasoning', 'adjudication'],
-    roleSuitability: ['VERIFIER', 'ADJUDICATOR'],
-    privacyClassification: 'CLOUD_API',
-    pricingKnown: true,
-    inputCostPer1MTokensUsd: 0.15,
-    outputCostPer1MTokensUsd: 0.6,
-  },
-  {
-    provider: 'ollama',
-    modelId: env.OLLAMA_MODEL || 'llama3.1:8b',
-    displayName: 'Ollama Local Model',
-    family: 'Llama-Local',
-    routingLevel: null,
-    contextWindow: 128000,
-    maxOutputTokens: 8192,
-    capabilities: ['structured_json', 'zero_egress_privacy', 'self_hosted'],
-    roleSuitability: ['PRIMARY', 'VERIFIER'],
-    privacyClassification: 'SELF_HOSTED_LOCAL',
-    pricingKnown: true,
-    inputCostPer1MTokensUsd: 0,
-    outputCostPer1MTokensUsd: 0,
-  },
-];
+  return [
+    {
+      provider: 'groq',
+      modelId: groqModel,
+      displayName: groqModel === 'openai/gpt-oss-120b' ? 'OpenAI GPT-OSS-120B (Groq)' : `Groq (${groqModel})`,
+      family: 'OpenAI',
+      routingLevel: 'LOW',
+      contextWindow: 128000,
+      maxOutputTokens: 32768,
+      capabilities: ['structured_json', 'fast_inference', 'low_complexity_primary', 'mutual_fallback'],
+      roleSuitability: ['PRIMARY'],
+      privacyClassification: 'CLOUD_API',
+      pricingKnown: true,
+      inputCostPer1MTokensUsd: 0.59,
+      outputCostPer1MTokensUsd: 0.79,
+    },
+    {
+      provider: 'gemini',
+      modelId: geminiModel,
+      displayName:
+        geminiModel === 'gemini-2.5-flash'
+          ? 'Gemini 2.5 Flash'
+          : geminiModel === 'gemini-4-hydrogen'
+            ? 'Gemini 4 Hydrogen'
+            : `Gemini (${geminiModel})`,
+      family: 'Gemini',
+      routingLevel: 'HIGH',
+      contextWindow: 1000000,
+      maxOutputTokens: 65536,
+      capabilities: ['structured_json', 'long_context', 'high_complexity_primary', 'reasoning', 'mutual_fallback'],
+      roleSuitability: ['PRIMARY'],
+      privacyClassification: 'CLOUD_API',
+      pricingKnown: true,
+      inputCostPer1MTokensUsd: 0.15,
+      outputCostPer1MTokensUsd: 0.6,
+    },
+    {
+      provider: 'openrouter',
+      modelId: openrouterModel,
+      displayName: openrouterModel === 'openai/gpt-4o-mini' ? 'OpenAI GPT-4o-mini (OpenRouter)' : `OpenRouter (${openrouterModel})`,
+      family: 'OpenAI/OpenRouter',
+      routingLevel: null,
+      contextWindow: 128000,
+      maxOutputTokens: 16384,
+      capabilities: ['structured_json', 'independent_verification', 'cross_clause_reasoning', 'adjudication'],
+      roleSuitability: ['VERIFIER', 'ADJUDICATOR'],
+      privacyClassification: 'CLOUD_API',
+      pricingKnown: true,
+      inputCostPer1MTokensUsd: 0.15,
+      outputCostPer1MTokensUsd: 0.6,
+    },
+    {
+      provider: 'ollama',
+      modelId: ollamaModel,
+      displayName: 'Ollama Local Model',
+      family: 'Llama-Local',
+      routingLevel: null,
+      contextWindow: 128000,
+      maxOutputTokens: 8192,
+      capabilities: ['structured_json', 'zero_egress_privacy', 'self_hosted'],
+      roleSuitability: ['PRIMARY', 'VERIFIER'],
+      privacyClassification: 'SELF_HOSTED_LOCAL',
+      pricingKnown: true,
+      inputCostPer1MTokensUsd: 0,
+      outputCostPer1MTokensUsd: 0,
+    },
+  ];
+}
 
 export class ModelRegistry {
   static async listModels(
     configuredMap: Record<ProviderId, boolean>,
-    healthMap?: Partial<Record<ProviderId, 'READY' | 'NOT_CONFIGURED' | 'UNREACHABLE' | 'ERROR'>>,
-    _modelOverrides?: Partial<Record<ProviderId, string>>
+    healthMap?: Partial<Record<ProviderId, ProviderHealthStatus>>,
+    modelOverrides?: Partial<Record<ProviderId, string>>
   ): Promise<ModelMetadata[]> {
     const [executions, persistedPricing] = await Promise.all([
       db.findAll('executions'),
       db.findAll('pricingConfigs').catch(() => []),
     ]);
 
-    return BASE_MODELS.map((m) => {
+    return getBaseModels(modelOverrides).map((m) => {
       const configured = configuredMap[m.provider];
       const pricing = getPricingForModel(m.provider, m.modelId, persistedPricing);
 
@@ -151,9 +161,10 @@ export class ModelRegistry {
   }
 
   static findModelDef(provider: ProviderId, modelId: string): BaseModelDef | undefined {
+    const baseModels = getBaseModels();
     return (
-      BASE_MODELS.find((m) => m.provider === provider && m.modelId === modelId) ||
-      BASE_MODELS.find((m) => m.provider === provider)
+      baseModels.find((m) => m.provider === provider && m.modelId === modelId) ||
+      baseModels.find((m) => m.provider === provider)
     );
   }
 }

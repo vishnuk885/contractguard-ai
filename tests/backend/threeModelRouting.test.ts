@@ -282,7 +282,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     expect(lowBoundary.recommendedModel).toBe('openai/gpt-oss-120b');
     expect(lowBoundary.primary?.provider).toBe('groq');
     expect(lowBoundary.fallbackProvider).toBe('gemini');
-    expect(lowBoundary.fallbackModel).toBe('gemini-4-hydrogen');
+    expect(lowBoundary.fallbackModel).toBe('gemini-2.5-flash');
     expect(lowBoundary.verifier?.provider).toBe('openrouter');
 
     const highBoundary = ModelRouter.selectModelsForLevel({
@@ -296,7 +296,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     });
     expect(highBoundary.complexityLevel).toBe('HIGH');
     expect(highBoundary.recommendedProvider).toBe('gemini');
-    expect(highBoundary.recommendedModel).toBe('gemini-4-hydrogen');
+    expect(highBoundary.recommendedModel).toBe('gemini-2.5-flash');
     expect(highBoundary.primary?.provider).toBe('gemini');
     expect(highBoundary.fallbackProvider).toBe('groq');
     expect(highBoundary.fallbackModel).toBe('openai/gpt-oss-120b');
@@ -358,7 +358,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     );
   });
 
-  it('routes HIGH complexity contracts (>35) to gemini/gemini-4-hydrogen primary and uses openrouter strictly for verification', async () => {
+  it('routes HIGH complexity contracts (>35) to gemini/gemini-2.5-flash primary and uses openrouter strictly for verification', async () => {
     const criticalQuote =
       'Vendor accepts unlimited liability and uncapped indemnification obligations arising from intellectual property infringement or data breach.';
     const enterpriseText = [
@@ -375,7 +375,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     expect(pre.routingLevel).toBe('HIGH');
     expect(pre.complexityBreakdown.complexityScore).toBeGreaterThan(35);
     expect(pre.selectedProvider).toBe('gemini');
-    expect(pre.selectedModel).toBe('gemini-4-hydrogen');
+    expect(pre.selectedModel).toBe('gemini-2.5-flash');
     expect(pre.complexityBreakdown.escalationTriggered).toBe(true);
 
     const groqSpy = mockAdapterExecute('groq', async (p) => buildValidStageJson(p.systemInstruction + p.userContent, criticalQuote, true));
@@ -409,7 +409,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     expect(result.analysis.routingMode).toBe('AUTO');
     expect(result.analysis.routingLevel).toBe('HIGH');
     expect(result.analysis.primaryProvider).toBe('gemini');
-    expect(result.analysis.primaryModel).toBe('gemini-4-hydrogen');
+    expect(result.analysis.primaryModel).toBe('gemini-2.5-flash');
     expect(result.analysis.actualAnalysisProvider).toBe('gemini');
     expect(geminiSpy).toHaveBeenCalled();
     // Groq must NOT run for HIGH primary when Gemini succeeds
@@ -421,7 +421,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
 
     const primaryExecs = await db.findAll('executions', (e) => e.analysisId === result.analysis.id && e.role === 'PRIMARY');
     expect(primaryExecs.length).toBeGreaterThanOrEqual(1);
-    expect(primaryExecs.every((e) => e.provider === 'gemini' && e.model === 'gemini-4-hydrogen')).toBe(true);
+    expect(primaryExecs.every((e) => e.provider === 'gemini' && e.model === 'gemini-2.5-flash')).toBe(true);
     const verifierExecs = await db.findAll('executions', (e) => e.analysisId === result.analysis.id && e.role === 'VERIFIER');
     expect(verifierExecs.every((e) => e.provider === 'openrouter' && e.model === 'openai/gpt-4o-mini')).toBe(true);
   });
@@ -526,7 +526,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
         category: 'Consulting_Agreement',
         text: lowText,
         routingMode: 'MANUAL',
-        manualPrimary: { provider: 'gemini', model: 'gemini-4-hydrogen' },
+        manualPrimary: { provider: 'gemini', model: 'gemini-2.5-flash' },
         manualOverrideConfirmed: true,
         skipClarification: true,
       });
@@ -1077,12 +1077,12 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
       provider: FIXED_ROUTING_MODELS.LOW.provider,
       modelId: 'openai/gpt-oss-120b',
       fallbackProvider: 'gemini',
-      fallbackModel: 'gemini-4-hydrogen',
+      fallbackModel: 'gemini-2.5-flash',
     });
     expect(highRow).toMatchObject({
       level: 'HIGH',
       provider: FIXED_ROUTING_MODELS.HIGH.provider,
-      modelId: 'gemini-4-hydrogen',
+      modelId: 'gemini-2.5-flash',
       fallbackProvider: 'groq',
       fallbackModel: 'openai/gpt-oss-120b',
     });
@@ -1188,7 +1188,7 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     expect(condE?.triggered).toBe(false);
     expect(condE?.reason).toContain('skipped because upstream LLM processing failed');
 
-    // 4. Groq 404 routes directly to mutual failover partner Gemini (gemini-4-hydrogen)
+    // 4. Groq 404 routes directly to mutual failover partner Gemini (gemini-2.5-flash)
     db.updateSystemConfig({ fallbackEnabled: true });
     process.env.AI_FALLBACK_ENABLED = 'true';
     mockAdapterError(
@@ -1230,6 +1230,100 @@ describe('Two-Model Complexity Routing, Manual Selection, Mutual Failover & Inde
     expect(res.analysis.fallbackDetails?.fallbackFromProvider).toBe('groq');
     expect(res.analysis.fallbackDetails?.fallbackFromModel).toBe('openai/gpt-oss-120b');
     expect(res.analysis.fallbackDetails?.fallbackToProvider).toBe('gemini');
-    expect(res.analysis.fallbackDetails?.fallbackToModel).toBe('gemini-4-hydrogen');
+    expect(res.analysis.fallbackDetails?.fallbackToModel).toBe('gemini-2.5-flash');
+  });
+
+  it('avoids repeated QUOTA_EXCEEDED retries in runWithSchemaRepair and fails over/fast during cooldown without warning spam', async () => {
+    const reg = await request(app).post('/api/auth/register').send({
+      name: 'Quota Cooldown Tester',
+      email: 'quota-cooldown@contractguard.test',
+      password: 'Password123',
+    });
+
+    const groqAdapter = aiGateway.getAdapter('groq') as any;
+    const quotaErr = new AIProviderError({
+      provider: 'groq',
+      message: 'groq quota exhausted (429)',
+      statusCode: 429,
+      errorType: 'QUOTA_EXCEEDED',
+      retryable: false,
+    });
+    const groqGenerateSpy = vi.spyOn(groqAdapter, 'generate').mockRejectedValue(quotaErr);
+    if (typeof groqAdapter.generateStream === 'function') {
+      vi.spyOn(groqAdapter, 'generateStream').mockRejectedValue(quotaErr);
+    }
+
+    // 1. runWithSchemaRepair must NOT loop 3 times on gateway QUOTA_EXCEEDED when fallback is disabled
+    await expect(
+      runWithSchemaRepair({
+        userId: reg.body.user.id,
+        provider: 'groq',
+        model: 'openai/gpt-oss-120b',
+        systemInstruction: 'Return JSON.',
+        userContent: 'Analyze.',
+        operation: 'test_quota_no_repair_loop',
+        role: 'PRIMARY',
+        workflowId: 'wf-quota-1',
+        analysisId: 'an-quota-1',
+        allowFallback: false,
+        schema: ChunkAnalysisOutputSchema,
+      })
+    ).rejects.toThrow(/quota exhausted/i);
+    expect(groqGenerateSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Subsequent allowFallback=false call during cooldown fails fast without calling Groq adapter again
+    await expect(
+      aiGateway.execute({
+        userId: reg.body.user.id,
+        provider: 'groq',
+        model: 'openai/gpt-oss-120b',
+        systemInstruction: 'Return JSON.',
+        userContent: 'Analyze again.',
+        operation: 'test_quota_fail_fast',
+        role: 'PRIMARY',
+        allowFallback: false,
+      })
+    ).rejects.toThrow(/quota exhausted/i);
+    expect(groqGenerateSpy).toHaveBeenCalledTimes(1);
+
+    // 3. Subsequent allowFallback=true call skips idx=0 Groq cooldown and executes Gemini immediately
+    const lowQuote = 'Freelancer delivers design files for $500 Net 15.';
+    const geminiSpy = mockAdapterExecute('gemini', async (p) =>
+      buildValidStageJson(p.systemInstruction + p.userContent, lowQuote, false)
+    );
+    const directFallback = await aiGateway.execute({
+      userId: reg.body.user.id,
+      provider: 'groq',
+      model: 'openai/gpt-oss-120b',
+      systemInstruction: 'Return JSON.',
+      userContent: 'Analyze with fallback.',
+      operation: 'test_quota_skip_to_fallback',
+      role: 'PRIMARY',
+      allowFallback: true,
+    });
+    expect(directFallback.provider).toBe('gemini');
+    expect(directFallback.fallbackUsed).toBe(true);
+    expect(geminiSpy).toHaveBeenCalledTimes(1);
+    expect(groqGenerateSpy).toHaveBeenCalledTimes(1);
+
+    // 4. OrchestrationEngine balanced policy reads cached QUOTA_EXCEEDED health and pre-routes LOW contract to Gemini
+    db.updateSystemConfig({ fallbackEnabled: true });
+    process.env.AI_FALLBACK_ENABLED = 'true';
+    const doc = await createTestDocument({
+      user: reg.body.user,
+      title: 'Quota Pre-Route Brief',
+      category: 'Consulting_Agreement',
+      text: `FREELANCE BRIEF\nSection 1. Scope. ${lowQuote}`,
+    });
+    const orchRes = await OrchestrationEngine.startAnalysis({
+      user: reg.body.user,
+      document: doc,
+      routingPolicy: 'balanced',
+      selectionMode: 'auto',
+      skipClarification: true,
+    });
+    expect(orchRes.analysis.status).toBe('COMPLETED');
+    expect(orchRes.analysis.actualAnalysisProvider).toBe('gemini');
+    expect(groqGenerateSpy).toHaveBeenCalledTimes(1);
   });
 });

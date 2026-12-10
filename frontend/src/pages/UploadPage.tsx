@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion, useReducedMotion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
@@ -14,20 +15,33 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { SUPPORTED_LANGUAGES } from '../../../shared/languages.ts';
 import { getLegalDocumentTypeLabel } from '../../../shared/legalDocumentTypes.ts';
 import {
   AnalysisStreamEvent,
   ComplexityLevel,
   ContractCategory,
+  DocumentTypeDetection,
+  IncompleteDraftReport,
+  isModelRoutableStatus,
   ModelMetadata,
   PreRoutingSummary,
   ProviderId,
   RoutingMode,
   SelectionMode,
+  SupportedLanguageCode,
 } from '../../../shared/types.ts';
+import { useAuth } from '../contexts/AuthContext.tsx';
 import { ContractInput, ContractInputMode } from '../components/ContractInput.tsx';
 import { DocumentTypeSearchSelect } from '../components/DocumentTypeSearchSelect.tsx';
 import { ConfirmDialog, TableSkeleton, useToast } from '../components/UIPrimitives.tsx';
+import {
+  formatDateTime,
+  formatNumber,
+  translateApiError,
+  translateSeverity,
+  translateStatus,
+} from '../i18n/formatters.ts';
 import { ApiError, apiRequest, streamApiEvents, uploadFileWithProgress } from '../services/api.ts';
 
 interface DocumentSummary {
@@ -51,6 +65,8 @@ interface QueuedFileItem {
   progress: number;
   error?: string;
   uploadedDoc?: DocumentSummary;
+  duplicateDetected?: boolean;
+  duplicateOfDocumentId?: string | null;
 }
 
 interface RoutingOverviewResponse {
@@ -78,6 +94,8 @@ interface RoutingOverviewResponse {
 
 interface RoutingPreviewResponse {
   preRouting: PreRoutingSummary;
+  documentTypeDetected?: DocumentTypeDetection;
+  completenessReport?: IncompleteDraftReport;
   routing: {
     routingMode: RoutingMode;
     complexityScore: number;
@@ -116,19 +134,21 @@ const MANUAL_PRIMARY_OPTIONS: Array<{
     modelId: 'openai/gpt-oss-120b',
     label: 'Groq – GPT-OSS-120B (openai/gpt-oss-120b)',
     description: 'Fast structured extraction suited for simpler or lower-risk agreements.',
-    fallbackLabel: 'Fallback: Gemini (gemini-4-hydrogen)',
+    fallbackLabel: 'Fallback: Gemini (gemini-2.5-flash)',
   },
   {
-    key: 'gemini:gemini-4-hydrogen',
+    key: 'gemini:gemini-2.5-flash',
     provider: 'gemini',
-    modelId: 'gemini-4-hydrogen',
-    label: 'Gemini – 4 Hydrogen (gemini-4-hydrogen)',
+    modelId: 'gemini-2.5-flash',
+    label: 'Gemini – 2.5 Flash (gemini-2.5-flash)',
     description: 'Deeper multi-clause reasoning suited for complex or high-risk contracts.',
     fallbackLabel: 'Fallback: Groq (openai/gpt-oss-120b)',
   },
 ];
 
 export function UploadPage() {
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
   const { pushToast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -140,7 +160,10 @@ export function UploadPage() {
   const [textBody, setTextBody] = useState('');
 
   const [queue, setQueue] = useState<QueuedFileItem[]>([]);
-  const [category, setCategory] = useState<ContractCategory>('MSA');
+  const [category, setCategory] = useState<ContractCategory>('Other');
+  const [analysisOutputLanguage, setAnalysisOutputLanguage] = useState<'auto' | SupportedLanguageCode>(
+    user?.contractAnalysisLanguage || 'auto'
+  );
   const [selectionMode, setSelectionMode] = useState<SelectionMode>('auto');
   const [manualModelKey, setManualModelKey] = useState<string>(MANUAL_PRIMARY_OPTIONS[0].key);
   const [manualOverrideConfirmed, setManualOverrideConfirmed] = useState<boolean>(false);
@@ -187,24 +210,46 @@ export function UploadPage() {
 
   const manualOptions = useMemo(() => {
     const models = modelsData?.models || [];
+    const lowTier = routingConfig?.fixedRouting?.find((r) => r.level === 'LOW');
+    const highTier = routingConfig?.fixedRouting?.find((r) => r.level === 'HIGH');
+    const groqModelId =
+      lowTier?.modelId ||
+      models.find((m) => m.provider === 'groq')?.modelId ||
+      'openai/gpt-oss-120b';
+    const geminiModelId =
+      highTier?.modelId ||
+      models.find((m) => m.provider === 'gemini')?.modelId ||
+      'gemini-2.5-flash';
+
     return MANUAL_PRIMARY_OPTIONS.map((opt) => {
-      const reg = models.find((m) => m.provider === opt.provider && m.modelId === opt.modelId) ||
+      const resolvedModelId = opt.provider === 'groq' ? groqModelId : geminiModelId;
+      const reg =
+        models.find((m) => m.provider === opt.provider && m.modelId === resolvedModelId) ||
         models.find((m) => m.provider === opt.provider);
-      const lowTier = routingConfig?.fixedRouting?.find((r) => r.level === 'LOW');
-      const highTier = routingConfig?.fixedRouting?.find((r) => r.level === 'HIGH');
-      const resolvedModelId =
+      const routingTier = opt.provider === 'groq' ? lowTier : highTier;
+      const availability = reg?.availability || (routingTier?.configured ? 'CONFIGURED' : 'NOT_CONFIGURED');
+      const configured = reg
+        ? reg.configured && isModelRoutableStatus(reg.availability)
+        : Boolean(routingTier?.configured);
+      const dynamicLabel =
         opt.provider === 'groq'
-          ? lowTier?.modelId || reg?.modelId || opt.modelId
-          : highTier?.modelId || reg?.modelId || opt.modelId;
-      const configured = reg ? reg.configured && reg.availability !== 'UNREACHABLE' && reg.availability !== 'ERROR' : true;
+          ? `Groq (${resolvedModelId})`
+          : `Gemini (${resolvedModelId})`;
+      const dynamicFallbackLabel = t('upload.fallbackShort', {
+        target: opt.provider === 'groq' ? `Gemini (${geminiModelId})` : `Groq (${groqModelId})`,
+      });
       return {
         ...opt,
         key: `${opt.provider}:${resolvedModelId}`,
         modelId: resolvedModelId,
+        label: dynamicLabel,
+        description: opt.provider === 'groq' ? t('upload.groqDesc') : t('upload.geminiDesc'),
+        fallbackLabel: dynamicFallbackLabel,
         configured,
+        availability,
       };
     });
-  }, [modelsData?.models, routingConfig?.fixedRouting]);
+  }, [modelsData?.models, routingConfig?.fixedRouting, t]);
 
   const selectedManualOption = useMemo(
     () => manualOptions.find((o) => o.key === manualModelKey) || manualOptions[0],
@@ -255,16 +300,16 @@ export function UploadPage() {
     const next: QueuedFileItem[] = [];
     for (const file of Array.from(files)) {
       const ext = file.name.split('.').pop()?.toLowerCase();
-      if (!ext || !['pdf', 'docx', 'txt'].includes(ext)) {
-        pushToast('error', `${file.name}: Only PDF, DOCX, and TXT contracts are supported.`);
+      if (!ext || !['pdf', 'docx', 'doc', 'txt'].includes(ext)) {
+        pushToast('error', t('upload.unsupportedFileToast', { name: file.name }));
         continue;
       }
       if (file.size === 0) {
-        pushToast('error', `${file.name}: Document is empty.`);
+        pushToast('error', t('upload.emptyFileToast', { name: file.name }));
         continue;
       }
       if (file.size > 20 * 1024 * 1024) {
-        pushToast('error', `${file.name}: Exceeds the 20 MB maximum upload limit.`);
+        pushToast('error', t('upload.fileTooLargeToast', { name: file.name }));
         continue;
       }
       next.push({
@@ -283,11 +328,11 @@ export function UploadPage() {
   const ensureManualConfirmed = (): boolean => {
     if (selectionMode !== 'manual') return true;
     if (!parsedManualPrimary) {
-      pushToast('error', 'Select Groq or Gemini as your primary model for Manual Routing.');
+      pushToast('error', t('upload.manualSelectRequired'));
       return false;
     }
     if (!manualOverrideConfirmed) {
-      pushToast('warning', 'Please confirm your manual primary model selection before running analysis.');
+      pushToast('warning', t('upload.manualConfirmRequired'));
       return false;
     }
     return true;
@@ -309,7 +354,11 @@ export function UploadPage() {
       formData.append('file', item.file);
       formData.append('category', category);
 
-      const res = await uploadFileWithProgress<{ document: DocumentSummary }>(
+      const res = await uploadFileWithProgress<{
+        document: DocumentSummary;
+        duplicateDetected?: boolean;
+        duplicateOfDocumentId?: string | null;
+      }>(
         '/documents/upload',
         formData,
         {
@@ -327,16 +376,33 @@ export function UploadPage() {
       setQueue((prev) =>
         prev.map((q) =>
           q.localId === item.localId
-            ? { ...q, status: 'UPLOADED', progress: 100, uploadedDoc: res.document }
+            ? {
+                ...q,
+                status: 'UPLOADED',
+                progress: 100,
+                uploadedDoc: res.document,
+                duplicateDetected: res.duplicateDetected,
+                duplicateOfDocumentId: res.duplicateOfDocumentId,
+              }
             : q
         )
       );
       setPreviewDocId(res.document.id);
-      pushToast('success', `Uploaded & indexed ${res.document.originalName} (${res.document.pageCount} pages)`);
+      if (res.duplicateDetected) {
+        pushToast('warning', t('upload.duplicateExistsToast', { name: res.document.originalName }));
+      } else {
+        pushToast(
+          'success',
+          t('upload.uploadedIndexedToast', {
+            name: res.document.originalName,
+            pages: res.document.pageCount,
+          })
+        );
+      }
       return res.document;
     } catch (err) {
       const isCancelled = err instanceof ApiError && err.data?.aborted;
-      const msg = err instanceof Error ? err.message : 'Upload failed';
+      const msg = translateApiError(err, t, 'upload.uploadFailed');
       setQueue((prev) =>
         prev.map((q) =>
           q.localId === item.localId
@@ -385,7 +451,7 @@ export function UploadPage() {
 
   const submitTextAndOptionallyAnalyze = async (runAnalysisImmediately: boolean) => {
     if (textStats.chars < 20) {
-      pushToast('error', 'Contract text must be at least 20 characters.');
+      pushToast('error', t('upload.textTooShortToast'));
       return;
     }
     if (runAnalysisImmediately && !ensureManualConfirmed()) return;
@@ -410,14 +476,14 @@ export function UploadPage() {
         }),
       });
       setPipelineStep(5);
-      pushToast('success', `Saved & indexed ${res.document.originalName}`);
+      pushToast('success', t('upload.savedIndexedToast', { name: res.document.originalName }));
       setTextTitle('');
       setTextBody('');
       await queryClient.invalidateQueries({ queryKey: ['documents'] });
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     } catch (err) {
       setPipelineStep(0);
-      pushToast('error', err instanceof Error ? err.message : 'Failed to submit contract text');
+      pushToast('error', translateApiError(err, t, 'upload.uploadFailed'));
     } finally {
       setUploading(false);
     }
@@ -430,7 +496,7 @@ export function UploadPage() {
     if (!ensureManualConfirmed()) return;
 
     setAnalyzingId(payloadKey);
-    setLiveStatusText('Starting concurrent analysis pipeline...');
+    setLiveStatusText(t('upload.liveStarting'));
     try {
       const routingMode: RoutingMode = selectionMode === 'manual' ? 'MANUAL' : 'AUTO';
       const terminalEvent = await streamApiEvents<AnalysisStreamEvent>(
@@ -441,6 +507,7 @@ export function UploadPage() {
             ...payload,
             routingMode,
             selectionMode,
+            analysisOutputLanguage,
             manualPrimary: parsedManualPrimary,
             manualOverrideConfirmed: selectionMode === 'manual' ? manualOverrideConfirmed : undefined,
             skipClarification,
@@ -448,14 +515,20 @@ export function UploadPage() {
         },
         (evt) => {
           if (evt.type === 'node_update' && evt.node) {
-            setLiveStatusText(`${evt.node.label} (${evt.node.status.toLowerCase()})`);
+            setLiveStatusText(`${evt.node.label} (${translateStatus(evt.node.status, t)})`);
           } else if (evt.type === 'chunk_progress' && evt.chunkProgress) {
             setLiveStatusText(
-              `Extracting chunks (${evt.chunkProgress.completedChunks}/${evt.chunkProgress.totalChunks})`
+              t('upload.liveChunks', {
+                done: evt.chunkProgress.completedChunks,
+                total: evt.chunkProgress.totalChunks,
+              })
             );
           } else if (evt.type === 'partial_findings' && evt.partialCounts) {
             setLiveStatusText(
-              `Live findings: ${evt.partialCounts.clauses} clauses · ${evt.partialCounts.findings} risks`
+              t('upload.liveFindings', {
+                clauses: evt.partialCounts.clauses,
+                findings: evt.partialCounts.findings,
+              })
             );
           }
         }
@@ -469,36 +542,34 @@ export function UploadPage() {
 
       const analysis = terminalEvent?.analysis;
       if (!analysis) {
-        throw new Error(terminalEvent?.error || 'Analysis did not return a valid result');
+        throw new Error(terminalEvent?.error || t('errors.ANALYSIS_FAILED'));
       }
 
       if (terminalEvent?.type === 'budget_required' || analysis.status === 'AWAITING_BUDGET_AUTHORIZATION') {
-        pushToast('info', 'Monthly budget threshold reached. Review workflow or authorize run.');
+        pushToast('info', t('contracts.budgetToast'));
         navigate(`/workflow/${analysis.id}`);
       } else if (analysis.status === 'FAILED' || terminalEvent?.type === 'error') {
-        pushToast(
-          'error',
-          analysis.errorMessage ||
-            terminalEvent?.error ||
-            'Analysis failed. Your document has been preserved.'
-        );
+        pushToast('error', analysis.errorMessage || terminalEvent?.error || t('errors.ANALYSIS_FAILED'));
         navigate(`/workflow/${analysis.id}`);
       } else if (analysis.status === 'AWAITING_CLARIFICATION' || terminalEvent?.type === 'clarification_required') {
-        pushToast('info', 'Clarification requested before proceeding. Complete questions in Workflow Orchestration.');
+        pushToast('info', t('contracts.clarificationToast'));
         navigate(`/workflow/${analysis.id}`);
       } else {
-        pushToast('success', `Analysis ${analysis.status.toLowerCase()}`);
+        pushToast(
+          'success',
+          t('contracts.analysisStatusStep', { status: translateStatus(analysis.status, t) })
+        );
         navigate(`/analysis/${analysis.id}`);
       }
     } catch (err) {
       if (err instanceof ApiError && err.status === 402 && err.data?.analysis?.id) {
-        pushToast('info', 'Monthly budget threshold reached. Review workflow or authorize run.');
+        pushToast('info', t('contracts.budgetToast'));
         navigate(`/workflow/${err.data.analysis.id}`);
       } else if (err instanceof ApiError && err.status === 503 && err.data?.analysis?.id) {
-        pushToast('error', err.message || 'AI analysis is temporarily unavailable. Your document has been preserved.');
+        pushToast('error', translateApiError(err, t, 'errors.AI_ANALYSIS_UNAVAILABLE'));
         navigate(`/workflow/${err.data.analysis.id}`);
       } else {
-        pushToast('error', err instanceof Error ? err.message : 'Analysis failed');
+        pushToast('error', translateApiError(err, t, 'errors.ANALYSIS_FAILED'));
       }
     } finally {
       setAnalyzingId(null);
@@ -526,12 +597,12 @@ export function UploadPage() {
         method: 'DELETE',
         body: JSON.stringify({ confirmed: true }),
       });
-      pushToast('success', `Deleted ${deleteTarget.originalName}`);
+      pushToast('success', t('contracts.deletedToast'));
       setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: ['documents'] });
       await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Deletion failed');
+      pushToast('error', translateApiError(err, t, 'contracts.deleteFailed'));
     }
   };
 
@@ -548,18 +619,18 @@ export function UploadPage() {
   const manualNeedsConfirmation = selectionMode === 'manual' && !manualOverrideConfirmed;
 
   const processingSteps = [
-    intakeMode === 'text' ? 'Text Received' : 'File Received',
-    intakeMode === 'text' ? 'Input Validation' : 'File Validation',
-    'Text Extraction',
-    'Document Preprocessing',
-    'Ready for Analysis',
+    intakeMode === 'text' ? t('upload.stepTextReceived') : t('upload.stepFileReceived'),
+    intakeMode === 'text' ? t('upload.stepInputValidation') : t('upload.stepFileValidation'),
+    t('upload.stepTextExtraction'),
+    t('upload.stepPreprocessing'),
+    t('upload.stepReady'),
   ];
 
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Contract Intake Card */}
-        <div className="lg:col-span-2 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-6 space-y-5 shadow-xs">
+        <div className="lg:col-span-2 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-6 space-y-5 shadow-xs">
           <ContractInput
             mode={intakeMode}
             onModeChange={(nextMode) => {
@@ -568,6 +639,7 @@ export function UploadPage() {
             }}
             disabled={uploading || Boolean(analyzingId)}
             onFilesSelected={addFilesToQueue}
+            minTextLength={20}
             textTitle={textTitle}
             onTextTitleChange={setTextTitle}
             textValue={textBody}
@@ -589,15 +661,15 @@ export function UploadPage() {
                       key={item.localId}
                       initial={reduced ? false : { opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
-                      className="p-3.5 rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] space-y-2"
+                      className="p-3.5 rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <div className="min-w-0 flex-1">
-                          <div className="font-medium text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                          <div className="font-medium text-[var(--cg-fg)] truncate">
                             {item.file.name}
                           </div>
-                          <div className="text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-                            {(item.file.size / 1024).toFixed(1)} KB · {item.status}
+                          <div className="text-[var(--cg-mu)] tabular-nums">
+                            {(item.file.size / 1024).toFixed(1)} KB · {translateStatus(item.status, t)}
                           </div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
@@ -605,36 +677,45 @@ export function UploadPage() {
                             <button
                               type="button"
                               onClick={() => cancelItemUpload(item.localId)}
-                              className="px-2 py-1 rounded border border-[#E2E8F4] dark:border-[#1E2A4A] text-[#E5484D] hover:bg-white dark:hover:bg-[#0F1738]"
+                              className="px-2 py-1 rounded border border-[var(--cg-bd)] text-[var(--cg-hi)] hover:bg-[var(--cg-bg2)]"
                             >
-                              Cancel
+                              {t('common.cancel')}
                             </button>
                           )}
                           {item.status === 'FAILED' && (
                             <button
                               type="button"
                               onClick={() => uploadSingleItem(item)}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#E2E8F4] dark:border-[#1E2A4A] text-[#246BFD] dark:text-[#19D5E8] hover:bg-white dark:hover:bg-[#0F1738]"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--cg-bd)] text-[var(--cg-ac)] hover:bg-[var(--cg-bg2)]"
                             >
                               <RefreshCw className="w-3 h-3" />
-                              <span>Retry</span>
+                              <span>{t('common.retry')}</span>
                             </button>
                           )}
                           {item.uploadedDoc && (
-                            <button
-                              type="button"
-                              disabled={analyzingId === item.uploadedDoc.id || manualNeedsConfirmation}
-                              onClick={() => triggerAnalysis(item.uploadedDoc!.id)}
-                              className="px-2.5 py-1 rounded bg-gradient-to-r from-[#246BFD] to-[#19D5E8] disabled:opacity-50 text-white font-semibold"
-                            >
-                              {analyzingId === item.uploadedDoc.id ? 'Running...' : 'Analyze'}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/contracts/${item.uploadedDoc!.id}`)}
+                                className="px-2.5 py-1 rounded border border-[var(--cg-bd)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg2)] font-medium"
+                              >
+                                {t('workspace.workspaceLabel')}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={analyzingId === item.uploadedDoc.id || manualNeedsConfirmation}
+                                onClick={() => triggerAnalysis(item.uploadedDoc!.id)}
+                                className="px-2.5 py-1 rounded bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 font-semibold"
+                              >
+                                {analyzingId === item.uploadedDoc.id ? t('contracts.running') : t('common.analyze')}
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
                             onClick={() => removeQueueItem(item.localId)}
-                            aria-label={`Remove ${item.file.name}`}
-                            className="p-1 text-[#5A6786] hover:text-[#0B1230] dark:hover:text-white"
+                            aria-label={`${t('upload.removeFile')}: ${item.file.name}`}
+                            className="p-1 text-[var(--cg-mu)] hover:text-[var(--cg-fg)]"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -642,22 +723,40 @@ export function UploadPage() {
                       </div>
 
                       {(item.status === 'UPLOADING' || item.progress > 0) && (
-                        <div className="h-1.5 w-full bg-[#E2E8F4] dark:bg-[#1E2A4A] rounded-full overflow-hidden">
+                        <div className="h-1.5 w-full bg-[var(--cg-bd)] rounded-[4px] overflow-hidden">
                           <div
                             className={`h-full transition-all duration-200 ${
                               item.status === 'FAILED'
-                                ? 'bg-[#E5484D]'
+                                ? 'bg-[var(--cg-hi)]'
                                 : item.status === 'UPLOADED'
-                                  ? 'bg-[#13C7A5]'
-                                  : 'bg-gradient-to-r from-[#246BFD] to-[#19D5E8]'
+                                  ? 'bg-[var(--cg-lo)]'
+                                  : 'bg-[var(--cg-ac)]'
                             }`}
                             style={{ width: `${item.progress}%` }}
                           />
                         </div>
                       )}
 
+                      {item.duplicateDetected && (
+                        <div className="flex items-center justify-between gap-2 text-xs text-[var(--cg-md)]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('contracts.duplicateNotice')}</span>
+                          </span>
+                          {item.duplicateOfDocumentId && (
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/contracts/${item.duplicateOfDocumentId}`)}
+                              className="underline font-semibold"
+                            >
+                              {t('upload.openOriginal')}
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       {item.error && (
-                        <div className="flex items-start gap-1.5 text-xs text-[#E5484D] dark:text-[#F87171]">
+                        <div className="flex items-start gap-1.5 text-xs text-[var(--cg-hi)]">
                           <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                           <span>{item.error}</span>
                         </div>
@@ -670,9 +769,9 @@ export function UploadPage() {
           />
 
           {/* 5-Stage Processing Timeline */}
-          <div className="pt-2 border-t border-[#E2E8F4] dark:border-[#1E2A4A]">
-            <div className="text-[11px] font-semibold text-[#5A6786] dark:text-[#96A7CC] mb-2.5">
-              Document Processing Pipeline
+          <div className="pt-2 border-t border-[var(--cg-bd)]">
+            <div className="text-[11px] font-semibold text-[var(--cg-mu)] mb-2.5">
+              {t('upload.pipelineTitle')}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-xs">
               {processingSteps.map((step, i) => {
@@ -683,12 +782,12 @@ export function UploadPage() {
                   <div
                     key={step}
                     className={`p-2 rounded-lg border text-center transition-colors ${
-                      completed
-                        ? 'border-[#13C7A5]/45 bg-[#13C7A5]/10 text-[#13A878] dark:text-[#2DD4BF]'
-                        : active
-                          ? 'border-[#246BFD]/50 bg-[#246BFD]/10 text-[#246BFD] dark:text-[#19D5E8]'
-                          : 'border-[#E2E8F4] dark:border-[#1E2A4A] text-[#5A6786] dark:text-[#96A7CC]'
-                    }`}
+ completed
+ ? 'border-[var(--cg-lo)]/45 bg-[var(--cg-lob)] text-[var(--cg-lo)]'
+ : active
+ ? 'border-[var(--cg-ac)]/50 bg-[var(--cg-ac)]/10 text-[var(--cg-ac)]'
+ : 'border-[var(--cg-bd)] text-[var(--cg-mu)]'
+ }`}
                   >
                     <div className="flex items-center justify-center mb-1">
                       {completed ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Clock className="w-3.5 h-3.5" />}
@@ -701,7 +800,7 @@ export function UploadPage() {
           </div>
 
           {analyzingId && liveStatusText && (
-            <div className="rounded-lg border border-[#246BFD]/30 bg-[#246BFD]/8 dark:bg-[#19D5E8]/10 px-3.5 py-2.5 text-xs text-[#246BFD] dark:text-[#19D5E8] flex items-center gap-2 font-medium">
+            <div className="rounded-lg border border-[var(--cg-ac)]/30 bg-[var(--cg-bg)] px-3.5 py-2.5 text-xs text-[var(--cg-ac)] flex items-center gap-2 font-medium">
               <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
               <span className="truncate">{liveStatusText}</span>
             </div>
@@ -713,17 +812,17 @@ export function UploadPage() {
                 type="button"
                 disabled={pendingUploadCount === 0 || uploading || Boolean(analyzingId) || manualNeedsConfirmation}
                 onClick={() => uploadAndOptionallyAnalyze(true)}
-                className="px-4 py-2 text-sm font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 disabled:opacity-50 text-white whitespace-nowrap shadow-xs transition-all"
+                className="px-4 py-2 text-sm font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap shadow-xs transition-all"
               >
-                {uploading ? 'Processing...' : 'Upload & Run AI Analysis'}
+                {uploading ? t('upload.processingBtn') : t('upload.uploadAndAnalyze')}
               </button>
               <button
                 type="button"
                 disabled={pendingUploadCount === 0 || uploading || Boolean(analyzingId)}
                 onClick={() => uploadAndOptionallyAnalyze(false)}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] disabled:opacity-50 whitespace-nowrap transition-colors"
+                className="px-4 py-2 text-sm font-medium rounded-lg border border-[var(--cg-bd)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] disabled:opacity-50 whitespace-nowrap transition-colors"
               >
-                Upload Only
+                {t('upload.uploadOnly')}
               </button>
             </div>
           ) : (
@@ -732,41 +831,63 @@ export function UploadPage() {
                 type="button"
                 disabled={textStats.chars < 20 || uploading || Boolean(analyzingId) || manualNeedsConfirmation}
                 onClick={() => submitTextAndOptionallyAnalyze(true)}
-                className="px-4 py-2 text-sm font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 disabled:opacity-50 text-white whitespace-nowrap shadow-xs transition-all"
+                className="px-4 py-2 text-sm font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap shadow-xs transition-all"
               >
-                {analyzingId === 'raw-text' ? 'Analyzing...' : 'Submit & Run AI Analysis'}
+                {analyzingId === 'raw-text' ? t('contracts.analyzing') : t('upload.submitAndAnalyze')}
               </button>
               <button
                 type="button"
                 disabled={textStats.chars < 20 || uploading || Boolean(analyzingId)}
                 onClick={() => submitTextAndOptionallyAnalyze(false)}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] disabled:opacity-50 whitespace-nowrap transition-colors"
+                className="px-4 py-2 text-sm font-medium rounded-lg border border-[var(--cg-bd)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] disabled:opacity-50 whitespace-nowrap transition-colors"
               >
-                Save Text Only
+                {t('upload.saveTextOnly')}
               </button>
             </div>
           )}
         </div>
 
         {/* Configuration Panel */}
-        <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-6 space-y-4 shadow-xs">
-          <h3 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-            Analysis &amp; Routing Configuration
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-6 space-y-4 shadow-xs">
+          <h3 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+            {t('upload.configTitle')}
           </h3>
 
           <div>
-            <label className="block text-xs font-medium text-[#5A6786] dark:text-[#96A7CC] mb-1.5">
-              Document Type
+            <label className="block text-xs font-medium text-[var(--cg-mu)] mb-1.5">
+              {t('contracts.documentType')}
             </label>
             <DocumentTypeSearchSelect value={category} onChange={(val) => setCategory(val)} />
           </div>
 
+          <div>
+            <label className="block text-xs font-medium text-[var(--cg-mu)] mb-1.5">
+              {t('upload.analysisOutputLanguage')}
+            </label>
+            <select
+              value={analysisOutputLanguage}
+              onChange={(e) => setAnalysisOutputLanguage(e.target.value as 'auto' | SupportedLanguageCode)}
+              aria-label={t('upload.analysisOutputLanguage')}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)]"
+            >
+              <option value="auto">{t('upload.analysisLangAuto')}</option>
+              {SUPPORTED_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.nativeName} ({l.englishName})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-[var(--cg-mu)]">
+              {t('upload.analysisLangHint')}
+            </p>
+          </div>
+
           {/* Routing Mode Selector */}
           <div>
-            <label className="block text-xs font-medium text-[#5A6786] dark:text-[#96A7CC] mb-1.5">
-              AI Routing Mode
+            <label className="block text-xs font-medium text-[var(--cg-mu)] mb-1.5">
+              {t('upload.routingMode')}
             </label>
-            <div className="flex items-center gap-1 p-1 bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A] rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[var(--cg-bg)] border border-[var(--cg-bd)] rounded-lg">
               <button
                 type="button"
                 onClick={() => {
@@ -774,12 +895,12 @@ export function UploadPage() {
                   setManualOverrideConfirmed(false);
                 }}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  selectionMode === 'auto'
-                    ? 'bg-white dark:bg-[#0F1738] text-[#246BFD] dark:text-[#19D5E8] shadow-xs font-semibold'
-                    : 'text-[#5A6786] dark:text-[#96A7CC]'
-                }`}
+ selectionMode === 'auto'
+ ? 'bg-[var(--cg-bg2)] text-[var(--cg-ac)] shadow-xs font-semibold'
+ : 'text-[var(--cg-mu)]'
+ }`}
               >
-                Automatic Routing
+                {t('upload.autoRouting')}
               </button>
               <button
                 type="button"
@@ -790,47 +911,49 @@ export function UploadPage() {
                   }
                 }}
                 className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                  selectionMode === 'manual'
-                    ? 'bg-white dark:bg-[#0F1738] text-[#246BFD] dark:text-[#19D5E8] shadow-xs font-semibold'
-                    : 'text-[#5A6786] dark:text-[#96A7CC]'
-                }`}
+ selectionMode === 'manual'
+ ? 'bg-[var(--cg-bg2)] text-[var(--cg-ac)] shadow-xs font-semibold'
+ : 'text-[var(--cg-mu)]'
+ }`}
               >
-                Manual Routing
+                {t('upload.manualRouting')}
               </button>
             </div>
           </div>
 
           {/* Mode A — Automatic Routing Policy */}
           {selectionMode === 'auto' ? (
-            <div className="rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                <span>Automatic Complexity Routing</span>
-                <span className="font-mono text-[11px] text-[#246BFD] dark:text-[#19D5E8]">2-Model Auto</span>
+            <div className="rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-[var(--cg-fg)]">
+                <span>{t('upload.autoRoutingTitle')}</span>
+                <span className="font-mono text-[11px] text-[var(--cg-ac)]">
+                  {t('upload.twoModelAuto')}
+                </span>
               </div>
-              <p className="text-[11px] text-[#5A6786] dark:text-[#96A7CC] leading-relaxed">
-                Selects Groq or Gemini automatically from contract complexity with mutual failover if the selected provider fails.
+              <p className="text-[11px] text-[var(--cg-mu)] leading-relaxed">
+                {t('upload.autoRoutingDesc')}
               </p>
-              <div className="space-y-1.5 text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC]">
+              <div className="space-y-1.5 text-[11px] font-mono text-[var(--cg-mu)]">
                 <div className="flex items-center justify-between gap-2">
-                  <span>LOW (0–{lowMax})</span>
-                  <span className="text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                  <span>{translateSeverity('LOW', t)} (0–{lowMax})</span>
+                  <span className="text-[var(--cg-fg)] truncate">
                     {lowTier ? `${lowTier.provider} · ${lowTier.modelId}` : 'groq · openai/gpt-oss-120b'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span>HIGH ({highMin}–100)</span>
-                  <span className="text-[#0B1230] dark:text-[#F1F5FD] truncate">
-                    {highTier ? `${highTier.provider} · ${highTier.modelId}` : 'gemini · gemini-4-hydrogen'}
+                  <span>{translateSeverity('HIGH', t)} ({highMin}–100)</span>
+                  <span className="text-[var(--cg-fg)] truncate">
+                    {highTier ? `${highTier.provider} · ${highTier.modelId}` : 'gemini · gemini-2.5-flash'}
                   </span>
                 </div>
               </div>
             </div>
           ) : (
             /* Mode B — Manual Model Selection */
-            <div className="rounded-lg border border-[#246BFD]/35 bg-[#F5F7FC] dark:bg-[#070B1E] p-3.5 space-y-3">
+            <div className="rounded-lg border border-[var(--cg-ac)]/35 bg-[var(--cg-bg)] p-3.5 space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-[#0B1230] dark:text-[#F1F5FD] mb-1.5">
-                  Select Primary Model
+                <label className="block text-xs font-semibold text-[var(--cg-fg)] mb-1.5">
+                  {t('upload.primaryModelSelect')}
                 </label>
                 <select
                   value={selectedManualOption?.key || ''}
@@ -838,35 +961,35 @@ export function UploadPage() {
                     setManualModelKey(e.target.value);
                     setManualOverrideConfirmed(false);
                   }}
-                  aria-label="Manual primary AI model"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] text-[#0B1230] dark:text-[#F1F5FD] font-medium"
+                  aria-label={t('upload.primaryModelSelect')}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg2)] text-[var(--cg-fg)] font-medium"
                 >
                   {manualOptions.map((opt) => (
                     <option key={opt.key} value={opt.key}>
                       {opt.label}
-                      {!opt.configured ? ' [Not Configured]' : ''}
+                      {!opt.configured ? ` [${translateStatus(opt.availability, t)}]` : ''}
                     </option>
                   ))}
                 </select>
                 {selectedManualOption && (
-                  <div className="mt-2 space-y-1 text-[11px] text-[#5A6786] dark:text-[#96A7CC]">
+                  <div className="mt-2 space-y-1 text-[11px] text-[var(--cg-mu)]">
                     <p>{selectedManualOption.description}</p>
-                    <p className="font-mono text-[#246BFD] dark:text-[#19D5E8]">
+                    <p className="font-mono text-[var(--cg-ac)]">
                       {selectedManualOption.fallbackLabel}
                     </p>
                   </div>
                 )}
               </div>
 
-              <label className="flex items-start gap-2 pt-2 border-t border-[#E2E8F4] dark:border-[#1E2A4A] text-xs text-[#0B1230] dark:text-[#F1F5FD] cursor-pointer">
+              <label className="flex items-start gap-2 pt-2 border-t border-[var(--cg-bd)] text-xs text-[var(--cg-fg)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={manualOverrideConfirmed}
                   onChange={(e) => setManualOverrideConfirmed(e.target.checked)}
-                  className="mt-0.5 accent-[#246BFD]"
+                  className="mt-0.5 accent-[var(--cg-ac)]"
                 />
                 <span className="font-medium">
-                  Confirm manual model selection
+                  {t('upload.manualConfirmCheckbox')}
                 </span>
               </label>
             </div>
@@ -874,15 +997,15 @@ export function UploadPage() {
 
           {/* Live Complexity & Override Preview */}
           {(previewLoading || previewData) && (
-            <div className="rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] p-3 space-y-2 text-xs">
+            <div className="rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] p-3 space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                  Pre-Analysis Complexity Preview
+                <span className="font-semibold text-[var(--cg-fg)]">
+                  {t('upload.complexityPreviewTitle')}
                 </span>
                 {previewLoading ? (
-                  <span className="font-mono text-[11px] text-[#5A6786]">Calculating...</span>
+                  <span className="font-mono text-[11px] text-[var(--cg-mu)]">{t('upload.calculating')}</span>
                 ) : previewData ? (
-                  <span className="font-mono text-[11px] font-bold text-[#246BFD] dark:text-[#19D5E8]">
+                  <span className="font-mono text-[11px] font-bold text-[var(--cg-ac)]">
                     {previewData.routing.complexityScore}/100 · {previewData.routing.complexityLevel}
                   </span>
                 ) : null}
@@ -890,23 +1013,23 @@ export function UploadPage() {
 
               {previewData && (
                 <>
-                  <div className="space-y-1 text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC]">
+                  <div className="space-y-1 text-[11px] font-mono text-[var(--cg-mu)]">
                     <div className="flex items-center justify-between gap-2">
-                      <span>Recommended:</span>
-                      <span className="text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                      <span>{t('upload.recommendedLabel')}:</span>
+                      <span className="text-[var(--cg-fg)] truncate">
                         {previewData.routing.recommendedProvider}:{previewData.routing.recommendedModel}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span>Selected Primary:</span>
-                      <span className="text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                      <span>{t('upload.selectedPrimaryLabel')}:</span>
+                      <span className="text-[var(--cg-fg)] truncate">
                         {previewData.routing.selectedPrimaryProvider || '—'}:
                         {previewData.routing.selectedPrimaryModel || '—'}
                       </span>
                     </div>
                     {previewData.routing.fallbackProvider && (
                       <div className="flex items-center justify-between gap-2">
-                        <span>Auto Failover:</span>
+                        <span>{t('upload.autoFailoverLabel')}:</span>
                         <span className="truncate">
                           {previewData.routing.fallbackProvider}:{previewData.routing.fallbackModel}
                         </span>
@@ -914,8 +1037,46 @@ export function UploadPage() {
                     )}
                   </div>
 
+                  {previewData.documentTypeDetected && (
+                    <div className="flex items-center justify-between gap-2 text-[11px] pt-1 border-t border-[var(--cg-bd)]">
+                      <span className="text-[var(--cg-mu)]">{t('upload.detectedTypeLabel')}:</span>
+                      <span className="font-semibold text-[var(--cg-fg)] truncate">
+                        {getLegalDocumentTypeLabel(previewData.documentTypeDetected.detectedCategory)} (
+                        {Math.round(previewData.documentTypeDetected.confidence * 100)}%)
+                      </span>
+                    </div>
+                  )}
+
+                  {previewData.completenessReport && previewData.completenessReport.isIncomplete && (
+                    <div className="p-2.5 rounded-md border border-[var(--cg-md)]/60 bg-[var(--cg-mdb)] text-[11px] text-[var(--cg-md)] space-y-1">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {t('upload.incompleteDraftLabel')} ({translateStatus(previewData.completenessReport.completenessStatus, t)} ·{' '}
+                          {previewData.completenessReport.completenessScore}/100)
+                        </span>
+                      </div>
+                      {previewData.completenessReport.summaryNotes.length > 0 && (
+                        <p className="text-[var(--cg-fg)]">
+                          {previewData.completenessReport.summaryNotes.join(' ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {previewData.preRouting.crossClauseConflicts.length > 0 && (
+                    <div className="p-2.5 rounded-md border border-[var(--cg-hi)]/50 bg-[var(--cg-hib)] text-[11px] text-[var(--cg-hi)] flex items-start gap-2">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                      <span>
+                        {t('upload.contradictionsBeforeLlm', {
+                          count: previewData.preRouting.crossClauseConflicts.length,
+                        })}
+                      </span>
+                    </div>
+                  )}
+
                   {previewData.routing.manualOverrideWarning && (
-                    <div className="p-2.5 rounded-md border border-[#F5B942]/60 bg-[#F5B942]/12 text-[11px] text-[#C4820A] dark:text-[#FBBF24] flex items-start gap-2">
+                    <div className="p-2.5 rounded-md border border-[var(--cg-md)]/60 bg-[var(--cg-mdb)] text-[11px] text-[var(--cg-md)] flex items-start gap-2">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>{previewData.routing.manualOverrideWarning}</span>
                     </div>
@@ -926,110 +1087,110 @@ export function UploadPage() {
           )}
 
           {/* Independent Verification Notice (OpenRouter Only) */}
-          <div className="rounded-lg border border-[#7957FF]/30 bg-[#7957FF]/6 dark:bg-[#7957FF]/12 p-3 space-y-1 text-[11px]">
-            <div className="flex items-center justify-between gap-2 font-semibold text-[#7957FF] dark:text-[#A78BFA]">
+          <div className="rounded-lg border border-[var(--cg-ac)]/40 bg-[var(--cg-bg)] p-3 space-y-1 text-[11px]">
+            <div className="flex items-center justify-between gap-2 font-semibold text-[var(--cg-ac)]">
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>Independent Verification Only</span>
+                <span>{t('upload.independentVerifierTitle')}</span>
               </span>
               <span className="font-mono">
-                {verifierInfo?.configured ? 'READY' : 'UNAVAILABLE'}
+                {translateStatus(verifierInfo?.configured ? 'READY' : 'UNAVAILABLE', t)}
               </span>
             </div>
-            <div className="font-mono text-[#0B1230] dark:text-[#F1F5FD] truncate">
+            <div className="font-mono text-[var(--cg-fg)] truncate">
               {verifierInfo ? `${verifierInfo.provider} · ${verifierInfo.modelId}` : 'openrouter · openai/gpt-4o-mini'}
             </div>
-            <p className="text-[#5A6786] dark:text-[#96A7CC]">
-              Audits primary findings independently after primary analysis; never selectable as a primary model.
+            <p className="text-[var(--cg-mu)]">
+              {t('upload.dualVerificationDesc')}
             </p>
           </div>
 
-          <label className="flex items-start gap-2 pt-2 border-t border-[#E2E8F4] dark:border-[#1E2A4A] text-xs text-[#5A6786] dark:text-[#96A7CC] cursor-pointer">
+          <label className="flex items-start gap-2 pt-2 border-t border-[var(--cg-bd)] text-xs text-[var(--cg-mu)] cursor-pointer">
             <input
               type="checkbox"
               checked={skipClarification}
               onChange={(e) => setSkipClarification(e.target.checked)}
-              className="mt-0.5 rounded border-[#E2E8F4] dark:border-[#1E2A4A]"
+              className="mt-0.5 rounded border-[var(--cg-bd)]"
             />
-            <span>Skip clarification gate for drafts</span>
+            <span>{t('upload.skipClarification')}</span>
           </label>
         </div>
       </div>
 
       {/* Upload History Table */}
-      <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] overflow-hidden shadow-xs">
-        <div className="px-5 py-4 border-b border-[#E2E8F4] dark:border-[#1E2A4A] flex items-center justify-between">
-          <h3 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-            Uploaded Documents
+      <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] overflow-hidden shadow-xs">
+        <div className="px-5 py-4 border-b border-[var(--cg-bd)] flex items-center justify-between">
+          <h3 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+            {t('upload.uploadedDocsTitle')}
           </h3>
-          <span className="text-xs text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-            {docsData?.documents.length || 0} document(s)
+          <span className="text-xs text-[var(--cg-mu)] tabular-nums">
+            {t('upload.docsCount', { count: docsData?.documents.length || 0 })}
           </span>
         </div>
 
         {docsLoading ? (
           <TableSkeleton rows={4} />
         ) : !docsData?.documents.length ? (
-          <div className="p-8 text-center text-sm text-[#5A6786] dark:text-[#96A7CC]">
-            No uploaded contracts yet.
+          <div className="p-8 text-center text-sm text-[var(--cg-mu)]">
+            {t('upload.noUploadedDocs')}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC]/70 dark:bg-[#070B1E]/60 text-xs text-[#5A6786] dark:text-[#96A7CC]">
+            <table className="w-full text-start text-sm">
+              <thead className="border-b border-[var(--cg-bd)] bg-[var(--cg-bg)] text-xs text-[var(--cg-mu)]">
                 <tr>
-                  <th className="px-5 py-3 font-medium">File</th>
-                  <th className="px-4 py-3 font-medium">Category</th>
-                  <th className="px-4 py-3 font-medium">SHA-256</th>
-                  <th className="px-4 py-3 font-medium text-right">Pages / Words</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium text-right">Actions</th>
+                  <th className="px-5 py-3 font-medium">{t('upload.colFile')}</th>
+                  <th className="px-4 py-3 font-medium">{t('upload.colCategory')}</th>
+                  <th className="px-4 py-3 font-medium">{t('contracts.hashLabel')}</th>
+                  <th className="px-4 py-3 font-medium text-end">{t('upload.colPagesWords')}</th>
+                  <th className="px-4 py-3 font-medium">{t('common.status')}</th>
+                  <th className="px-5 py-3 font-medium text-end">{t('common.actions')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A]">
+              <tbody className="divide-y divide-[var(--cg-bd)]">
                 {docsData.documents.map((doc) => (
                   <tr
                     key={doc.id}
                     onClick={() => setPreviewDocId(doc.id)}
-                    className="hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] transition-colors cursor-pointer"
+                    className="hover:bg-[var(--cg-bg)] transition-colors cursor-pointer"
                   >
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8] shrink-0" />
-                        <span className="font-medium text-[#0B1230] dark:text-[#F1F5FD]">
+                        <FileText className="w-4 h-4 text-[var(--cg-ac)] shrink-0" />
+                        <span className="font-medium text-[var(--cg-fg)]">
                           {doc.originalName}
                         </span>
                       </div>
-                      <div className="text-xs text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-                        {(doc.sizeBytes / 1024).toFixed(1)} KB · {new Date(doc.createdAt).toLocaleString()}
+                      <div className="text-xs text-[var(--cg-mu)] tabular-nums">
+                        {(doc.sizeBytes / 1024).toFixed(1)} KB · {formatDateTime(doc.createdAt, i18n.language)}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-xs text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-3 text-xs text-[var(--cg-mu)]">
                       {getLegalDocumentTypeLabel(doc.category)}
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-3 font-mono text-xs text-[var(--cg-mu)]">
                       {doc.sha256.slice(0, 12)}...
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
-                      {doc.pageCount}p · {doc.wordCount.toLocaleString()}w
+                    <td className="px-4 py-3 text-end font-mono text-xs tabular-nums">
+                      {doc.pageCount}p · {formatNumber(doc.wordCount, i18n.language)}w
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs">{doc.status}</td>
-                    <td className="px-5 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-4 py-3 font-mono text-xs">{translateStatus(doc.status, t)}</td>
+                    <td className="px-5 py-3 text-end" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
                           disabled={analyzingId === doc.id || manualNeedsConfirmation}
                           onClick={() => triggerAnalysis(doc.id)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 disabled:opacity-50 text-white whitespace-nowrap"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap"
                         >
                           <Play className="w-3 h-3" />
-                          <span>{analyzingId === doc.id ? 'Running...' : 'Analyze'}</span>
+                          <span>{analyzingId === doc.id ? t('contracts.running') : t('common.analyze')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(doc)}
-                          className="p-1.5 rounded-md text-[#5A6786] hover:text-[#E5484D] hover:bg-[#E5484D]/10"
-                          aria-label={`Delete ${doc.originalName}`}
+                          className="p-1.5 rounded-md text-[var(--cg-mu)] hover:text-[var(--cg-hi)] hover:bg-[var(--cg-hib)]"
+                          aria-label={`${t('common.delete')} ${doc.originalName}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -1045,9 +1206,9 @@ export function UploadPage() {
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
-        title="Confirm Contract Deletion"
-        description={`Deleting "${deleteTarget?.originalName}" removes the stored document permanently. This action is recorded in the audit log.`}
-        confirmLabel="Delete Contract"
+        title={t('contracts.deleteConfirmTitle')}
+        description={t('contracts.deleteConfirmDesc', { name: deleteTarget?.originalName || '' })}
+        confirmLabel={t('contracts.deleteBtn')}
         destructive
         onConfirm={handleDelete}
         onCancel={() => setDeleteTarget(null)}

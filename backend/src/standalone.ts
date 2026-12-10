@@ -1,5 +1,9 @@
 import dns from 'node:dns';
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+try {
+  dns.setServers(['8.8.8.8', '1.1.1.1']);
+} catch {
+  // Ignore if DNS servers cannot be overridden in restricted sandboxes
+}
 import { env } from './config/env.ts';
 import { db } from './db/store.ts';
 import { createExpressApp } from './app.ts';

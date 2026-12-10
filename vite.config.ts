@@ -19,10 +19,11 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = fs.existsSync(path.resolve(__dirname, 'frontend/src/assets'))
-            ? path.resolve(__dirname, 'frontend/src/assets')
-            : path.resolve(__dirname, 'src/assets');
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = fs.existsSync(path.resolve(rootDir, 'frontend/src/assets'))
+            ? path.resolve(rootDir, 'frontend/src/assets')
+            : path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'frontend/src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -33,7 +34,7 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom', 'react-router-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     optimizeDeps: {

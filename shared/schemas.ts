@@ -34,23 +34,28 @@ const CoercedNullablePageNumber = z.preprocess((val) => {
   return Math.trunc(num);
 }, z.number().int().positive().nullable().default(null));
 
+const PLACEHOLDER_VALUE_REGEX =
+  /^(?:tbd|tbc|n\/a|n\.a\.|na|blank|none|unknown|unspecified|not\s+specified|not\s+applicable|none\s+specified|to\s+be\s+(?:determined|confirmed|agreed|supplied|provided|decided)(?:\s+.*)?|insert\s+.*|\[.*\]|<<.*>>|<[^<>]{1,60}>|[_-]{2,}|(?:-+\s+){1,}-+|x{3,}|\.{3,})$/i;
+
+export function isPlaceholderText(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  if (PLACEHOLDER_VALUE_REGEX.test(trimmed)) return true;
+  if (/\[(?:tbd|tbc|insert\s+[^\]\n]+|enter\s+[^\]\n]+|specify\s+[^\]\n]+|party\s*[a-z0-9]?|client|vendor|date|state|country|amount|name)\]/i.test(trimmed) || /<<[^>\n]+>>/.test(trimmed)) {
+    return true;
+  }
+  if (/^[\[\(]?\s*(?:insert|enter|specify|add|party\s*[a-z0-9]|client|vendor|supplier|company|date|amount|name|state|country)\b[\s\S]*[\]\)]?$/i.test(trimmed) && trimmed.length <= 60) {
+    return /^[\[\(<]/.test(trimmed);
+  }
+  return false;
+}
+
 const PlaceholderNormalizedString = z.preprocess((val) => {
   if (val === null || val === undefined) return null;
   if (typeof val === 'string') {
     const trimmed = val.trim();
-    const upper = trimmed.toUpperCase();
-    const isPlaceholder =
-      upper === '' ||
-      upper === 'TBD' ||
-      upper === 'TBC' ||
-      upper === 'N/A' ||
-      upper === 'BLANK' ||
-      upper === 'NOT SPECIFIED' ||
-      upper === 'TO BE DETERMINED' ||
-      upper === 'TO BE CONFIRMED' ||
-      /^\[.+\]$/.test(trimmed) ||
-      /^[_]+$/.test(trimmed);
-    if (isPlaceholder) return null;
+    if (isPlaceholderText(trimmed)) return null;
+    return trimmed;
   }
   return val;
 }, z.string().nullable().optional().default(null));
@@ -62,22 +67,20 @@ export const ExtractedMetadataSchema = z.object({
   contractType: z.string().min(1).default('Legal Agreement'),
   parties: z.preprocess((val) => {
     if (!Array.isArray(val)) return [];
-    return val.filter((p) => {
-      if (typeof p !== 'string') return false;
-      const upper = p.trim().toUpperCase();
-      return upper && upper !== 'TBD' && upper !== 'TBC' && !/^\[.+\]$/.test(p.trim()) && !/^[_]+$/.test(p.trim());
-    });
+    return val
+      .filter((p): p is string => typeof p === 'string')
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0 && !isPlaceholderText(p));
   }, z.array(z.string())).optional().default([]),
   effectiveDate: OptionalNullableString,
   expirationDate: OptionalNullableString,
   contractDuration: OptionalNullableString,
   financialTerms: z.preprocess((val) => {
     if (!Array.isArray(val)) return [];
-    return val.filter((f) => {
-      if (typeof f !== 'string') return false;
-      const upper = f.trim().toUpperCase();
-      return upper && upper !== 'TBD' && upper !== 'TBC' && !/^\[.+\]$/.test(f.trim()) && !/^[_]+$/.test(f.trim());
-    });
+    return val
+      .filter((f): f is string => typeof f === 'string')
+      .map((f) => f.trim())
+      .filter((f) => f.length > 0 && !isPlaceholderText(f));
   }, z.array(z.string())).optional().default([]),
   paymentTerms: OptionalNullableString,
   paymentFrequency: OptionalNullableString,
@@ -107,10 +110,20 @@ export const ExtractedClauseSchema = z.object({
   sourceQuote: z.string().min(1),
 });
 
+export const FindingNatureEnum = z.enum([
+  'ACTUAL_RISK',
+  'MISSING_PROTECTION',
+  'AMBIGUOUS_LANGUAGE',
+  'CONTRADICTION',
+  'ADMINISTRATIVE_INCOMPLETENESS',
+  'UNVERIFIED',
+]);
+
 export const RawFindingSchema = z.object({
   findingId: z.string().min(1),
   category: RiskCategoryEnum,
   detailedCategory: z.string().optional(),
+  findingNature: FindingNatureEnum.optional(),
   severity: RiskSeverityEnum,
   title: z.string().min(1),
   explanation: z.string().min(1),
@@ -126,6 +139,8 @@ export const ObligationSchema = z.object({
   party: z.string().min(1),
   description: z.string().min(1),
   dueDateOrCadence: z.string().min(1).default('As specified'),
+  conditions: OptionalNullableString,
+  pageNumber: CoercedNullablePageNumber,
   clauseReference: z.string().min(1).default('General'),
   sourceQuote: z.string().min(1),
   priority: z.enum(['HIGH', 'MEDIUM', 'LOW']).default('MEDIUM'),
@@ -146,6 +161,8 @@ export const CrossClauseConflictSchema = z.object({
   description: z.string().min(1),
   impact: z.string().min(1).default('May create conflicting obligations or cap circumvention.'),
   recommendation: z.string().min(1).default('Harmonize conflicting clauses with explicit order of precedence.'),
+  conflictingValues: z.array(z.string()).optional(),
+  isNumericOrDateContradiction: z.boolean().optional(),
 });
 
 export const AmbiguousProvisionSchema = z.object({
@@ -243,11 +260,19 @@ export const RegisterInputSchema = z.object({
   name: z.string().trim().min(2).max(80),
   email: z.string().trim().email().max(160),
   password: z.string().min(8).max(128),
+  uiLanguage: z.string().trim().min(2).max(10).optional(),
 });
 
 export const LoginInputSchema = z.object({
   email: z.string().trim().email().max(160),
   password: z.string().min(1).max(128),
+  expectedRole: z.string().optional(),
+});
+
+export const ResetPasswordInputSchema = z.object({
+  email: z.string().trim().email().max(160),
+  resetToken: z.string().trim().min(6).max(128),
+  newPassword: z.string().min(8).max(128),
 });
 
 export const ReviewDecisionInputSchema = z.object({
@@ -255,14 +280,26 @@ export const ReviewDecisionInputSchema = z.object({
   decision: z.enum([
     'APPROVED',
     'REJECTED',
+    'MODIFIED',
     'SEVERITY_MODIFIED',
     'OVERRIDDEN',
+    'REQUEST_EVIDENCE',
     'REQUEST_MORE_ANALYSIS',
+    'ESCALATED',
   ]),
-  newSeverity: RiskSeverityEnum,
+  newSeverity: RiskSeverityEnum.optional(),
+  updatedExplanation: z.string().trim().max(4000).optional(),
+  updatedRecommendation: z.string().trim().max(2000).optional(),
+  escalateToReviewerId: z.string().trim().max(120).optional(),
   comment: z.string().trim().min(3).max(2000),
   justification: z.string().trim().min(5).max(2000),
-  humanConfirmed: z.boolean(),
+  humanConfirmed: z.boolean().optional().default(false),
+});
+
+export const ReviewAssignInputSchema = z.object({
+  analysisId: z.string().min(1),
+  reviewerId: z.string().min(1),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const DisagreementResolutionInputSchema = z.object({
@@ -301,6 +338,26 @@ export const PricingUpdateInputSchema = z.object({
   inputCostPer1MTokensUsd: z.number().min(0).max(1000).nullable(),
   outputCostPer1MTokensUsd: z.number().min(0).max(1000).nullable(),
   notes: z.string().trim().max(400).optional(),
+});
+
+export const VerifyEmailInputSchema = z.object({
+  email: z.string().trim().email().max(160).optional(),
+  token: z.string().trim().min(6).max(200),
+});
+
+export const ResendVerificationInputSchema = z.object({
+  email: z.string().trim().email().max(160).optional(),
+});
+
+export const ContractTagsSchema = z.object({
+  tags: z.array(z.string().trim().min(1).max(40)).max(20),
+});
+
+export const ContractCompareSchema = z.object({
+  contractIdA: z.string().trim().min(1),
+  contractIdB: z.string().trim().min(1),
+  versionA: z.number().int().positive().optional(),
+  versionB: z.number().int().positive().optional(),
 });
 
 

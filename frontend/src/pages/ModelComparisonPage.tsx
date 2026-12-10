@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -25,8 +26,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ModelMetadata, ProviderId } from '../../../shared/types.ts';
+import { isModelRoutableStatus, ModelMetadata, ProviderId } from '../../../shared/types.ts';
 import { PageHeader, TableSkeleton, useToast } from '../components/UIPrimitives.tsx';
+import {
+  formatCurrency,
+  formatDateTime,
+  formatNumber,
+  translateApiError,
+  translateStatus,
+} from '../i18n/formatters.ts';
 import { apiRequest } from '../services/api.ts';
 
 type FocusType =
@@ -34,6 +42,13 @@ type FocusType =
   | 'Clause Extraction'
   | 'Obligation Extraction'
   | 'Contract Classification';
+
+const FOCUS_LABEL_KEYS: Record<FocusType, string> = {
+  'Risk Detection': 'compare.focusRiskDetection',
+  'Clause Extraction': 'compare.focusClauseExtraction',
+  'Obligation Extraction': 'compare.focusObligationExtraction',
+  'Contract Classification': 'compare.focusContractClassification',
+};
 
 const SAMPLE_CLAUSES: Record<FocusType, string> = {
   'Risk Detection':
@@ -65,13 +80,13 @@ interface SavedComparison {
   createdAt: string;
 }
 
-const SERIES_COLORS = ['#246BFD', '#13C7A5', '#7957FF', '#FF9F43'];
+const SERIES_COLORS = ['#C2A15F', '#6FB88C', '#D9A94E', '#D9A94E'];
 
 const PROVIDER_ACCENT: Record<ProviderId, string> = {
-  gemini: 'text-[#246BFD] dark:text-[#19D5E8]',
-  groq: 'text-[#F97316] dark:text-[#FF9F43]',
-  openrouter: 'text-[#7957FF] dark:text-[#A78BFA]',
-  ollama: 'text-[#13A878] dark:text-[#13C7A5]',
+  gemini: 'text-[var(--cg-ac)]',
+  groq: 'text-[var(--cg-hi)]',
+  openrouter: 'text-[var(--cg-ac)]',
+  ollama: 'text-[var(--cg-lo)]',
 };
 
 function tryFormatJson(raw: string | null): { parsed: Record<string, unknown> | null; text: string } {
@@ -88,6 +103,7 @@ function tryFormatJson(raw: string | null): { parsed: Record<string, unknown> | 
 }
 
 export function ModelComparisonPage() {
+  const { t, i18n } = useTranslation();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
 
@@ -113,10 +129,7 @@ export function ModelComparisonPage() {
   const recentComparisons = modelsData?.recentComparisons || [];
 
   const selectableModels = useMemo(
-    () =>
-      models.filter(
-        (m) => m.configured && m.availability !== 'UNREACHABLE' && m.availability !== 'ERROR'
-      ),
+    () => models.filter((m) => m.configured && isModelRoutableStatus(m.availability)),
     [models]
   );
 
@@ -180,12 +193,12 @@ export function ModelComparisonPage() {
 
   const runComparison = async () => {
     if (selectedTargets.length === 0) {
-      pushToast('warning', 'Select 1 to 4 healthy models to run a side-by-side comparison.');
+      pushToast('warning', t('compare.selectModelsWarning'));
       return;
     }
     const trimmed = clauseInput.trim();
     if (trimmed.length < 20) {
-      pushToast('error', 'Clause text must be at least 20 characters.');
+      pushToast('error', t('compare.clauseTooShort'));
       return;
     }
 
@@ -206,9 +219,9 @@ export function ModelComparisonPage() {
       setCompareResults(res.comparison.results);
       setLastRunSignature(currentSignature);
       await queryClient.invalidateQueries({ queryKey: ['models'] });
-      pushToast('success', `Executed comparison across ${targets.length} model(s)`);
+      pushToast('success', t('compare.compareSuccess', { count: targets.length }));
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Model comparison failed');
+      pushToast('error', translateApiError(err, t, 'compare.compareFailed'));
     } finally {
       setComparing(false);
     }
@@ -233,32 +246,32 @@ export function ModelComparisonPage() {
     const maxCost = Math.max(0.00001, ...costs);
 
     const dimensions = [
-      'Speed Score',
-      'Token Efficiency',
-      'Availability',
-      'Cost Efficiency',
-      'Structured Output',
+      { id: 'speed', metric: t('compare.radarSpeed') },
+      { id: 'tokens', metric: t('compare.radarTokenEff') },
+      { id: 'availability', metric: t('compare.radarAvailability') },
+      { id: 'cost', metric: t('compare.radarCostEff') },
+      { id: 'structured', metric: t('compare.radarStructured') },
     ];
 
-    return dimensions.map((metric) => {
+    return dimensions.map(({ id, metric }) => {
       const row: Record<string, string | number> = { metric };
       compareResults.forEach((r, idx) => {
         const key = radarModelLabels[idx];
         const totalTok = (r.inputTokens ?? 0) + (r.outputTokens ?? 0);
         const parsedOk = Boolean(tryFormatJson(r.output).parsed);
 
-        if (metric === 'Speed Score') {
+        if (id === 'speed') {
           row[key] = r.status === 'SUCCESS' ? Math.max(15, Math.round((1 - r.latencyMs / (maxLatency * 1.25)) * 100)) : 5;
-        } else if (metric === 'Token Efficiency') {
+        } else if (id === 'tokens') {
           row[key] =
             r.status === 'SUCCESS'
               ? totalTok > 0
                 ? Math.max(20, Math.round((1 - totalTok / (maxTokens * 1.35)) * 100))
                 : 60
               : 10;
-        } else if (metric === 'Availability') {
+        } else if (id === 'availability') {
           row[key] = r.status === 'SUCCESS' ? 100 : 0;
-        } else if (metric === 'Cost Efficiency') {
+        } else if (id === 'cost') {
           row[key] =
             r.status === 'SUCCESS'
               ? r.estimatedCostUsd !== null
@@ -271,24 +284,26 @@ export function ModelComparisonPage() {
       });
       return row;
     });
-  }, [compareResults, radarModelLabels]);
+  }, [compareResults, radarModelLabels, t]);
 
   if (isLoading) return <TableSkeleton rows={5} />;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Model Comparison"
+        title={t('compare.title')}
         actions={
           <button
             type="button"
             onClick={runComparison}
             disabled={comparing || selectedTargets.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 disabled:opacity-50 text-white whitespace-nowrap transition-all shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap transition-all shadow-xs"
           >
             <Play className="w-3.5 h-3.5" />
             <span>
-              {comparing ? 'Executing Benchmark...' : `Run Comparison (${selectedTargets.length}/4)`}
+              {comparing
+                ? t('compare.running')
+                : t('compare.runComparison', { count: selectedTargets.length })}
             </span>
           </button>
         }
@@ -297,13 +312,13 @@ export function ModelComparisonPage() {
       {/* Model Selector + Clause Prompt */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Select up to 4 Models */}
-        <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-3 shadow-xs">
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-3 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Select Target Models (1–4)
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('compare.selectTargetModels')}
             </h2>
-            <span className="text-xs font-mono text-[#246BFD] dark:text-[#19D5E8] tabular-nums">
-              {selectedTargets.length} selected
+            <span className="text-xs font-mono text-[var(--cg-ac)] tabular-nums">
+              {t('compare.selectedCount', { count: selectedTargets.length })}
             </span>
           </div>
 
@@ -312,69 +327,66 @@ export function ModelComparisonPage() {
               type="button"
               onClick={selectAllReady}
               disabled={selectableModels.length === 0}
-              className="text-[#246BFD] dark:text-[#19D5E8] font-semibold hover:underline disabled:opacity-50 whitespace-nowrap"
+              className="text-[var(--cg-ac)] font-semibold hover:underline disabled:opacity-50 whitespace-nowrap"
             >
-              Select Ready (up to 4)
+              {t('compare.selectReady')}
             </button>
             <button
               type="button"
               onClick={() => setSelectedTargets([])}
               disabled={selectedTargets.length === 0}
-              className="text-[#5A6786] dark:text-[#96A7CC] hover:underline disabled:opacity-50 whitespace-nowrap"
+              className="text-[var(--cg-mu)] hover:underline disabled:opacity-50 whitespace-nowrap"
             >
-              Clear
+              {t('compare.clear')}
             </button>
           </div>
 
           {selectableModels.length === 0 ? (
-            <div className="p-4 rounded-lg border border-[#F5B942]/45 bg-[#F5B942]/10 text-xs text-[#C4820A] dark:text-[#FBBF24] flex items-start gap-2">
+            <div className="p-4 rounded-lg border border-[var(--cg-md)]/45 bg-[var(--cg-mdb)] text-xs text-[var(--cg-md)] flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>
-                No reachable models available. Check Secrets or Model Registry.
-              </span>
+              <span>{t('compare.noReachableModels')}</span>
             </div>
           ) : null}
 
-          <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-80 overflow-y-auto pe-1">
             {models.map((m) => {
               const key = `${m.provider}:${m.modelId}`;
-              const selectable =
-                m.configured && m.availability !== 'UNREACHABLE' && m.availability !== 'ERROR';
+              const selectable = m.configured && isModelRoutableStatus(m.availability);
               const checked = selectable && selectedTargets.includes(key);
               const disabledBecauseMax = !checked && selectedTargets.length >= 4;
               const roleBadge =
                 m.provider === 'openrouter'
-                  ? 'VERIFIER ONLY'
+                  ? t('compare.roleVerifierOnly')
                   : m.routingLevel
-                    ? `PRIMARY · ${m.routingLevel}`
+                    ? t('compare.rolePrimaryTier', { level: m.routingLevel })
                     : m.roleSuitability.includes('PRIMARY')
-                      ? 'PRIMARY'
-                      : 'AUXILIARY';
+                      ? t('compare.rolePrimary')
+                      : t('compare.roleAuxiliary');
 
               return (
                 <label
                   key={key}
                   className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs transition-colors ${
-                    !selectable || disabledBecauseMax
-                      ? 'border-[#E2E8F4]/60 dark:border-[#1E2A4A]/60 opacity-55 cursor-not-allowed'
-                      : checked
-                        ? 'border-[#246BFD] bg-[#246BFD]/10 dark:bg-[#246BFD]/20 cursor-pointer'
-                        : 'border-[#E2E8F4] dark:border-[#1E2A4A] hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] cursor-pointer'
-                  }`}
+ !selectable || disabledBecauseMax
+ ? 'border-[var(--cg-bd)]/60 opacity-55 cursor-not-allowed'
+ : checked
+ ? 'border-[var(--cg-ac)] bg-[var(--cg-ac)]/15 cursor-pointer'
+ : 'border-[var(--cg-bd)] hover:bg-[var(--cg-bg)] cursor-pointer'
+ }`}
                 >
                   <input
                     type="checkbox"
                     disabled={!selectable || disabledBecauseMax}
                     checked={checked}
                     onChange={() => selectable && toggleTarget(key)}
-                    className="mt-0.5 accent-[#246BFD]"
+                    className="mt-0.5 accent-[var(--cg-ac)]"
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                      <span className="font-semibold text-[var(--cg-fg)] truncate">
                         {m.displayName}
                       </span>
-                      <span className="font-mono text-[10px] text-[#5A6786] dark:text-[#96A7CC] shrink-0">
+                      <span className="font-mono text-[10px] text-[var(--cg-mu)] shrink-0">
                         {roleBadge}
                       </span>
                     </div>
@@ -382,7 +394,9 @@ export function ModelComparisonPage() {
                       <span className={`truncate capitalize font-medium ${PROVIDER_ACCENT[m.provider]}`}>
                         {m.provider}
                       </span>
-                      <span className="text-[#5A6786] dark:text-[#96A7CC]">{m.availability}</span>
+                      <span className="text-[var(--cg-mu)]">
+                        {translateStatus(m.availability, t)}
+                      </span>
                     </div>
                   </div>
                 </label>
@@ -392,10 +406,10 @@ export function ModelComparisonPage() {
         </div>
 
         {/* Prompt Configuration */}
-        <div className="lg:col-span-2 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-4 shadow-xs">
+        <div className="lg:col-span-2 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-4 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Benchmark Prompt & Contract Clause
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('compare.benchmarkPromptTitle')}
             </h2>
             <div className="flex flex-wrap gap-1.5">
               {(
@@ -411,12 +425,12 @@ export function ModelComparisonPage() {
                   type="button"
                   onClick={() => handleFocusChange(f)}
                   className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                    focus === f
-                      ? 'border-[#246BFD] bg-[#246BFD] text-white'
-                      : 'border-[#E2E8F4] dark:border-[#1E2A4A] text-[#5A6786] dark:text-[#96A7CC] hover:text-[#0B1230] dark:hover:text-[#F1F5FD]'
-                  }`}
+ focus === f
+ ? 'border-[var(--cg-ac)] bg-[var(--cg-ac)] text-[var(--cg-acfg)]'
+ : 'border-[var(--cg-bd)] text-[var(--cg-mu)] hover:text-[var(--cg-fg)]'
+ }`}
                 >
-                  {f}
+                  {t(FOCUS_LABEL_KEYS[f])}
                 </button>
               ))}
             </div>
@@ -426,22 +440,22 @@ export function ModelComparisonPage() {
             rows={7}
             value={clauseInput}
             onChange={(e) => setClauseInput(e.target.value)}
-            placeholder="Paste a contract clause (20–8000 characters) to benchmark across selected models..."
-            className="w-full p-3.5 text-xs font-mono leading-relaxed rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] focus:outline-none focus:border-[#246BFD]"
+            placeholder={t('compare.textareaPlaceholder')}
+            className="w-full p-3.5 text-xs font-mono leading-relaxed rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] focus:outline-none focus:border-[var(--cg-ac)]"
           />
 
-          <div className="flex items-center justify-between text-[11px] text-[#5A6786] dark:text-[#96A7CC] font-mono tabular-nums">
-            <span>Focus: {focus}</span>
-            <span>{clauseInput.trim().length} / 8000 chars</span>
+          <div className="flex items-center justify-between text-[11px] text-[var(--cg-mu)] font-mono tabular-nums">
+            <span>{t('compare.focusPrefix', { focus: t(FOCUS_LABEL_KEYS[focus]) })}</span>
+            <span>{t('compare.charsCount', { count: clauseInput.trim().length })}</span>
           </div>
         </div>
       </div>
 
       {/* Results Change Prompt */}
       {hasUnsavedChanges && (
-        <div className="rounded-xl border border-[#F5B942]/50 bg-[#F5B942]/10 p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs text-[#C4820A] dark:text-[#FBBF24]">
-            Selection or prompt changed. Run comparison to refresh results.
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-md)]/50 bg-[var(--cg-mdb)] p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-[var(--cg-md)]">
+            {t('compare.selectionChangedWarning')}
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -450,17 +464,17 @@ export function ModelComparisonPage() {
                 setCompareResults(null);
                 setLastRunSignature(null);
               }}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] text-[#5A6786] dark:text-[#96A7CC] whitespace-nowrap"
+              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg2)] text-[var(--cg-mu)] whitespace-nowrap"
             >
-              Clear Results
+              {t('compare.clearResults')}
             </button>
             <button
               type="button"
               onClick={runComparison}
               disabled={comparing || selectedTargets.length === 0}
-              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] text-white whitespace-nowrap"
+              className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap"
             >
-              {comparing ? 'Running...' : 'Run Updated Comparison'}
+              {comparing ? t('compare.runningSimple') : t('compare.runUpdatedComparison')}
             </button>
           </div>
         </div>
@@ -470,39 +484,39 @@ export function ModelComparisonPage() {
       {compareResults && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-4 shadow-xs">
+            <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-4 shadow-xs">
               <div className="flex items-center gap-2">
-                <Scale className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8]" />
-                <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-                  Latency Comparison (ms)
+                <Scale className="w-4 h-4 text-[var(--cg-ac)]" />
+                <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+                  {t('compare.latencyChartTitle')}
                 </h2>
               </div>
               <div className="h-60">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F4" vertical={false} />
-                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#5A6786' }} />
-                    <YAxis tick={{ fontSize: 11, fill: '#5A6786' }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#303432" vertical={false} />
+                    <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#8E938D' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#8E938D' }} />
                     <Tooltip />
-                    <Bar dataKey="latencyMs" name="Latency (ms)" fill="#246BFD" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="latencyMs" name={t('compare.latencyMs')} fill="#C2A15F" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-4 shadow-xs">
+            <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-4 shadow-xs">
               <div className="flex items-center gap-2">
-                <RadarIcon className="w-4 h-4 text-[#7957FF] dark:text-[#A78BFA]" />
-                <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-                  Multi-Axis Performance Profile
+                <RadarIcon className="w-4 h-4 text-[var(--cg-ac)]" />
+                <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+                  {t('compare.radarChartTitle')}
                 </h2>
               </div>
               <div className="h-60">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={radarData}>
-                    <PolarGrid stroke="#CBD5E1" />
-                    <PolarAngleAxis dataKey="metric" tick={{ fontSize: 11, fill: '#5A6786' }} />
-                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 9, fill: '#96A7CC' }} />
+                    <PolarGrid stroke="#303432" />
+                    <PolarAngleAxis dataKey="metric" tick={{ fontSize: 11, fill: '#8E938D' }} />
+                    <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 9, fill: '#8E938D' }} />
                     {radarModelLabels.map((label, idx) => (
                       <Radar
                         key={label}
@@ -528,11 +542,11 @@ export function ModelComparisonPage() {
               return (
                 <div
                   key={`${r.provider}:${r.model}:${idx}`}
-                  className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-3 shadow-xs"
+                  className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-3 shadow-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                      <div className="text-sm font-display font-bold text-[var(--cg-fg)] truncate">
                         {r.model}
                       </div>
                       <div className={`text-xs font-mono capitalize font-semibold ${PROVIDER_ACCENT[r.provider]}`}>
@@ -541,42 +555,50 @@ export function ModelComparisonPage() {
                     </div>
 
                     {r.status === 'SUCCESS' ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-[#13A878] dark:text-[#34D399]">
+                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-[var(--cg-lo)]">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>SUCCESS</span>
+                        <span>{translateStatus('SUCCESS', t)}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-[#E5484D] dark:text-[#F87171]">
+                      <span className="inline-flex items-center gap-1 text-xs font-mono font-semibold text-[var(--cg-hi)]">
                         <XCircle className="w-3.5 h-3.5" />
-                        <span>FAILED</span>
+                        <span>{translateStatus('FAILED', t)}</span>
                       </span>
                     )}
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A] text-[11px] font-mono tabular-nums">
+                  <div className="grid grid-cols-3 gap-2 p-2.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)] text-[11px] font-mono tabular-nums">
                     <div>
-                      <div className="text-[#5A6786] dark:text-[#96A7CC]">Latency</div>
-                      <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3 text-[#246BFD] dark:text-[#19D5E8]" />
-                        {r.latencyMs}ms
+                      <div className="text-[var(--cg-mu)]">{t('compare.latencyLabel')}</div>
+                      <div className="font-semibold text-[var(--cg-fg)] inline-flex items-center gap-1">
+                        <Clock className="w-3 h-3 text-[var(--cg-ac)]" />
+                        {formatNumber(r.latencyMs, i18n.language)}ms
                       </div>
                     </div>
                     <div>
-                      <div className="text-[#5A6786] dark:text-[#96A7CC]">Tokens (In/Out)</div>
-                      <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                        {r.inputTokens ?? '—'} / {r.outputTokens ?? '—'}
+                      <div className="text-[var(--cg-mu)]">{t('compare.tokensInOut')}</div>
+                      <div className="font-semibold text-[var(--cg-fg)]">
+                        {r.inputTokens !== null && r.inputTokens !== undefined
+                          ? formatNumber(r.inputTokens, i18n.language)
+                          : '—'}{' '}
+                        /{' '}
+                        {r.outputTokens !== null && r.outputTokens !== undefined
+                          ? formatNumber(r.outputTokens, i18n.language)
+                          : '—'}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[#5A6786] dark:text-[#96A7CC]">Est. Cost</div>
-                      <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                        {r.estimatedCostUsd !== null ? `$${r.estimatedCostUsd.toFixed(6)}` : 'Unknown'}
+                      <div className="text-[var(--cg-mu)]">{t('compare.estCost')}</div>
+                      <div className="font-semibold text-[var(--cg-fg)]">
+                        {r.estimatedCostUsd !== null
+                          ? formatCurrency(r.estimatedCostUsd, i18n.language, 'USD', 6)
+                          : t('common.unknown')}
                       </div>
                     </div>
                   </div>
 
                   {r.error ? (
-                    <div className="p-3 rounded-lg bg-[#E5484D]/8 dark:bg-[#E5484D]/12 border border-[#E5484D]/30 text-xs text-[#E5484D] dark:text-[#F87171]">
+                    <div className="p-3 rounded-lg bg-[var(--cg-hib)] border border-[var(--cg-hi)]/30 text-xs text-[var(--cg-hi)]">
                       {r.error}
                     </div>
                   ) : formatted.parsed ? (
@@ -584,19 +606,19 @@ export function ModelComparisonPage() {
                       {Object.entries(formatted.parsed).map(([k, v]) => (
                         <div
                           key={k}
-                          className="p-2.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]"
+                          className="p-2.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]"
                         >
-                          <div className="text-[11px] font-mono uppercase text-[#246BFD] dark:text-[#19D5E8]">
+                          <div className="text-[11px] font-mono uppercase text-[var(--cg-ac)]">
                             {k}
                           </div>
-                          <div className="mt-0.5 text-[#0B1230] dark:text-[#F1F5FD] leading-relaxed">
+                          <div className="mt-0.5 text-[var(--cg-fg)] leading-relaxed">
                             {typeof v === 'string' ? v : JSON.stringify(v)}
                           </div>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <pre className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A] overflow-x-auto text-[11px] text-[#0B1230] dark:text-[#F1F5FD]">
+                    <pre className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)] overflow-x-auto text-[11px] text-[var(--cg-fg)]">
                       {formatted.text}
                     </pre>
                   )}
@@ -609,14 +631,14 @@ export function ModelComparisonPage() {
 
       {/* Recent Saved Comparisons */}
       {recentComparisons.length > 0 && (
-        <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-3 shadow-xs">
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-3 shadow-xs">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8]" />
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Recent Comparison Runs ({recentComparisons.length})
+            <History className="w-4 h-4 text-[var(--cg-ac)]" />
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('compare.historyTitle', { count: recentComparisons.length })}
             </h2>
           </div>
-          <div className="divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A]">
+          <div className="divide-y divide-[var(--cg-bd)]">
             {recentComparisons.map((c) => (
               <button
                 key={c.id}
@@ -625,18 +647,18 @@ export function ModelComparisonPage() {
                   setCompareResults(c.results);
                   setLastRunSignature(null);
                 }}
-                className="w-full text-left py-2.5 px-3 rounded-lg hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] flex flex-wrap items-center justify-between gap-3 transition-colors"
+                className="w-full text-start py-2.5 px-3 rounded-lg hover:bg-[var(--cg-bg)] flex flex-wrap items-center justify-between gap-3 transition-colors"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                  <div className="text-xs font-medium text-[var(--cg-fg)] truncate">
                     {c.promptExcerpt}
                   </div>
-                  <div className="text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC] mt-0.5">
+                  <div className="text-[11px] font-mono text-[var(--cg-mu)] mt-0.5">
                     {c.results.map((r) => `${r.provider}:${r.model}`).join(' · ')}
                   </div>
                 </div>
-                <span className="text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC] whitespace-nowrap">
-                  {new Date(c.createdAt).toLocaleString()}
+                <span className="text-[11px] font-mono text-[var(--cg-mu)] whitespace-nowrap">
+                  {formatDateTime(c.createdAt, i18n.language)}
                 </span>
               </button>
             ))}

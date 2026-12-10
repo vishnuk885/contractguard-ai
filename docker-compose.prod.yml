@@ -1,0 +1,35 @@
+services:
+  app:
+    restart: always
+    environment:
+      NODE_ENV: production
+      AI_FALLBACK_ENABLED: ${AI_FALLBACK_ENABLED:-true}
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "5"
+
+  nlp-service:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  mongodb:
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "25m"
+        max-file: "3"

@@ -21,6 +21,7 @@ import {
   RoutingPolicy,
   SelectionMode,
   StageStatus,
+  SupportedLanguageCode,
   UserDTO,
 } from '../../../../shared/types.ts';
 
@@ -88,6 +89,9 @@ export interface OrchestrationContext {
   budgetAuthorized?: boolean;
   skipClarification?: boolean;
   clarificationAnswers?: Record<string, string>;
+  sourceLanguage?: SupportedLanguageCode;
+  analysisOutputLanguage?: 'auto' | SupportedLanguageCode;
+  resolvedOutputLanguage?: SupportedLanguageCode;
   ipAddress?: string;
   idempotencyKey?: string;
   signal?: AbortSignal;

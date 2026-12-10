@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
   Download,
@@ -15,37 +16,45 @@ import {
   SlideOverDrawer,
   TableSkeleton,
 } from '../components/UIPrimitives.tsx';
+import {
+  formatDateTime,
+  formatNumber,
+  translateRole,
+  translateStatus,
+} from '../i18n/formatters.ts';
 import { apiRequest } from '../services/api.ts';
 
 function AuditStatusLabel({ status }: { status: AuditLogRecord['status'] }) {
+  const { t } = useTranslation();
   if (status === 'SUCCESS') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#13A878] dark:text-[#34D399]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--cg-lo)]">
         <CheckCircle2 className="w-3.5 h-3.5" />
-        <span>SUCCESS</span>
+        <span>{t('statuses.SUCCESS')}</span>
       </span>
     );
   }
   if (status === 'DENIED') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#C4820A] dark:text-[#FBBF24]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--cg-md)]">
         <ShieldAlert className="w-3.5 h-3.5" />
-        <span>DENIED</span>
+        <span>{t('statuses.DENIED')}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#E5484D] dark:text-[#F87171]">
+    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--cg-hi)]">
       <XCircle className="w-3.5 h-3.5" />
-      <span>FAILED</span>
+      <span>{translateStatus(status, t)}</span>
     </span>
   );
 }
 
 export function AuditLogsPage() {
+  const { t, i18n } = useTranslation();
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'SUCCESS' | 'DENIED' | 'FAILED'>('ALL');
-  const [roleFilter, setRoleFilter] = useState<'ALL' | 'LEGAL_REVIEWER' | 'USER' | 'SYSTEM'>('ALL');
+  const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [selectedLog, setSelectedLog] = useState<AuditLogRecord | null>(null);
 
   const { data, isLoading } = useQuery({
@@ -100,64 +109,72 @@ export function AuditLogsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audit Logs"
+        title={t('audit.title')}
         actions={
           <button
             type="button"
             onClick={exportCsv}
             disabled={filteredLogs.length === 0}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#EDF1FA] dark:hover:bg-[#15204B] disabled:opacity-50 whitespace-nowrap transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] disabled:opacity-50 whitespace-nowrap transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#246BFD] dark:text-[#19D5E8]" />
-            <span>Export CSV ({filteredLogs.length})</span>
+            <Download className="w-3.5 h-3.5 text-[var(--cg-ac)]" />
+            <span>
+              {t('audit.exportAuditCsv', { count: formatNumber(filteredLogs.length, i18n.language) })}
+            </span>
           </button>
         }
       />
 
       {/* Filters & Table */}
-      <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] overflow-hidden shadow-xs">
-        <div className="px-5 py-4 border-b border-[#E2E8F4] dark:border-[#1E2A4A] flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] overflow-hidden shadow-xs">
+        <div className="px-5 py-4 border-b border-[var(--cg-bd)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <FileSearch className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8]" />
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Audit Events ({filteredLogs.length})
+            <FileSearch className="w-4 h-4 text-[var(--cg-ac)]" />
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('audit.eventsTitle', { count: formatNumber(filteredLogs.length, i18n.language) })}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#5A6786] dark:text-[#96A7CC] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[var(--cg-mu)] absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search action, actor, resource..."
-                className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] w-60 focus:outline-none focus:border-[#246BFD]"
+                placeholder={t('audit.searchPlaceholder')}
+                className="ps-8 pe-3 py-1.5 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] w-60 focus:outline-none focus:border-[var(--cg-ac)]"
               />
             </div>
 
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              aria-label="Filter by audit status"
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD]"
+              aria-label={t('audit.filterStatusAria')}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)]"
             >
-              <option value="ALL">All Statuses</option>
-              <option value="SUCCESS">Success</option>
-              <option value="DENIED">Denied</option>
-              <option value="FAILED">Failed</option>
+              <option value="ALL">{t('audit.allStatuses')}</option>
+              <option value="SUCCESS">{t('statuses.SUCCESS')}</option>
+              <option value="DENIED">{t('statuses.DENIED')}</option>
+              <option value="FAILED">{t('statuses.FAILED')}</option>
             </select>
 
             <select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value as any)}
-              aria-label="Filter by actor role"
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD]"
+              aria-label={t('audit.filterRoleAria')}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)]"
             >
-              <option value="ALL">All Roles</option>
-              <option value="LEGAL_REVIEWER">Legal Reviewer</option>
-              <option value="USER">User</option>
-              <option value="SYSTEM">System</option>
+              <option value="ALL">{t('audit.allRoles')}</option>
+              <option value="SUPER_ADMIN">{translateRole('SUPER_ADMIN', t)}</option>
+              <option value="ORG_ADMIN">{translateRole('ORG_ADMIN', t)}</option>
+              <option value="MANAGER_REVIEWER">{translateRole('MANAGER_REVIEWER', t)}</option>
+              <option value="ANALYST">{translateRole('ANALYST', t)}</option>
+              <option value="STANDARD_USER">{translateRole('STANDARD_USER', t)}</option>
+              <option value="READ_ONLY_REVIEWER">{translateRole('READ_ONLY_REVIEWER', t)}</option>
+              <option value="LEGAL_REVIEWER">{translateRole('LEGAL_REVIEWER', t)}</option>
+              <option value="USER">{translateRole('USER', t)}</option>
+              <option value="SYSTEM">{translateRole('SYSTEM', t)}</option>
             </select>
           </div>
         </div>
@@ -166,52 +183,52 @@ export function AuditLogsPage() {
           <div className="p-6">
             <EmptyState
               icon={FileSearch}
-              title="No audit log entries found"
-              description="Adjust your search query or status filters to inspect governance events."
+              title={t('audit.noLogsYet')}
+              description={t('audit.emptyDesc')}
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#5A6786] dark:text-[#96A7CC]">
+            <table className="w-full text-start text-xs">
+              <thead className="border-b border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-mu)]">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Timestamp</th>
-                  <th className="px-4 py-3 font-medium">Action</th>
-                  <th className="px-4 py-3 font-medium">Actor</th>
-                  <th className="px-4 py-3 font-medium">Resource</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Details</th>
+                  <th className="px-5 py-3 font-medium">{t('audit.timestampCol')}</th>
+                  <th className="px-4 py-3 font-medium">{t('audit.actionCol')}</th>
+                  <th className="px-4 py-3 font-medium">{t('audit.actorCol')}</th>
+                  <th className="px-4 py-3 font-medium">{t('audit.resourceCol')}</th>
+                  <th className="px-4 py-3 font-medium">{t('audit.statusCol')}</th>
+                  <th className="px-5 py-3 font-medium">{t('audit.detailsCol')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A]">
+              <tbody className="divide-y divide-[var(--cg-bd)]">
                 {filteredLogs.map((log) => (
                   <tr
                     key={log.id}
                     onClick={() => setSelectedLog(log)}
-                    className="hover:bg-[#F5F7FC]/80 dark:hover:bg-[#15204B]/60 cursor-pointer transition-colors"
+                    className="hover:bg-[var(--cg-bg)] cursor-pointer transition-colors"
                   >
-                    <td className="px-5 py-3 tabular-nums whitespace-nowrap text-[#5A6786] dark:text-[#96A7CC]">
-                      {new Date(log.createdAt).toLocaleString()}
+                    <td className="px-5 py-3 tabular-nums whitespace-nowrap text-[var(--cg-mu)]">
+                      {formatDateTime(log.createdAt, i18n.language)}
                     </td>
-                    <td className="px-4 py-3 font-mono font-semibold text-[#246BFD] dark:text-[#19D5E8]">
+                    <td className="px-4 py-3 font-mono font-semibold text-[var(--cg-ac)]">
                       {log.action}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="text-[#0B1230] dark:text-[#F1F5FD]">
-                        {log.actorEmail || 'SYSTEM'}
+                      <div className="text-[var(--cg-fg)]">
+                        {log.actorEmail || t('roles.SYSTEM')}
                       </div>
-                      <div className="text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC]">
-                        {log.actorRole}
+                      <div className="text-[11px] font-mono text-[var(--cg-mu)]">
+                        {translateRole(log.actorRole, t)}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-3 font-mono text-[var(--cg-mu)]">
                       {log.resourceType}
                       {log.resourceId ? ` · ${log.resourceId.slice(0, 8)}` : ''}
                     </td>
                     <td className="px-4 py-3">
                       <AuditStatusLabel status={log.status} />
                     </td>
-                    <td className="px-5 py-3 text-[#5A6786] dark:text-[#96A7CC] max-w-xs truncate">
+                    <td className="px-5 py-3 text-[var(--cg-mu)] max-w-xs truncate">
                       {log.details}
                     </td>
                   </tr>
@@ -226,36 +243,36 @@ export function AuditLogsPage() {
       <SlideOverDrawer
         open={Boolean(selectedLog)}
         onClose={() => setSelectedLog(null)}
-        title={selectedLog?.action || 'Audit Event'}
-        subtitle={selectedLog ? new Date(selectedLog.createdAt).toLocaleString() : undefined}
+        title={selectedLog?.action || t('audit.detailTitleFallback')}
+        subtitle={selectedLog ? formatDateTime(selectedLog.createdAt, i18n.language) : undefined}
       >
         {selectedLog && (
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[#5A6786] dark:text-[#96A7CC]">Status</div>
+              <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[var(--cg-mu)]">{t('common.status')}</div>
                 <div className="mt-1">
                   <AuditStatusLabel status={selectedLog.status} />
                 </div>
               </div>
-              <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[#5A6786] dark:text-[#96A7CC]">Event ID</div>
-                <div className="mt-1 font-mono text-[#0B1230] dark:text-[#F1F5FD] break-all">
+              <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[var(--cg-mu)]">{t('audit.eventId')}</div>
+                <div className="mt-1 font-mono text-[var(--cg-fg)] break-all">
                   {selectedLog.id}
                 </div>
               </div>
-              <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[#5A6786] dark:text-[#96A7CC]">Actor</div>
-                <div className="mt-1 font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
-                  {selectedLog.actorEmail || 'SYSTEM'}
+              <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[var(--cg-mu)]">{t('audit.actorCol')}</div>
+                <div className="mt-1 font-semibold text-[var(--cg-fg)]">
+                  {selectedLog.actorEmail || t('roles.SYSTEM')}
                 </div>
-                <div className="font-mono text-[11px] text-[#5A6786] dark:text-[#96A7CC]">
-                  Role: {selectedLog.actorRole}
+                <div className="font-mono text-[11px] text-[var(--cg-mu)]">
+                  {t('audit.rolePrefix', { role: translateRole(selectedLog.actorRole, t) })}
                 </div>
               </div>
-              <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[#5A6786] dark:text-[#96A7CC]">Resource</div>
-                <div className="mt-1 font-mono text-[#0B1230] dark:text-[#F1F5FD] break-all">
+              <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[var(--cg-mu)]">{t('audit.resourceCol')}</div>
+                <div className="mt-1 font-mono text-[var(--cg-fg)] break-all">
                   {selectedLog.resourceType}
                   {selectedLog.resourceId ? ` (${selectedLog.resourceId})` : ''}
                 </div>
@@ -263,17 +280,17 @@ export function AuditLogsPage() {
             </div>
 
             {selectedLog.ipAddress && (
-              <div className="p-3 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                <div className="text-[#5A6786] dark:text-[#96A7CC]">Source IP</div>
-                <div className="mt-1 font-mono text-[#0B1230] dark:text-[#F1F5FD]">
+              <div className="p-3 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                <div className="text-[var(--cg-mu)]">{t('audit.ipCol')}</div>
+                <div className="mt-1 font-mono text-[var(--cg-fg)]">
                   {selectedLog.ipAddress}
                 </div>
               </div>
             )}
 
-            <div className="p-3.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-              <div className="text-[#5A6786] dark:text-[#96A7CC] mb-1">Event Details</div>
-              <p className="text-[#0B1230] dark:text-[#F1F5FD] leading-relaxed">
+            <div className="p-3.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+              <div className="text-[var(--cg-mu)] mb-1">{t('audit.detailsHeading')}</div>
+              <p className="text-[var(--cg-fg)] leading-relaxed">
                 {selectedLog.details}
               </p>
             </div>

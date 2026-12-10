@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
 import {
   CheckCircle2,
   Download,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { EvaluationScenarioResult } from '../../../shared/types.ts';
 import { EmptyState, PageHeader, TableSkeleton, useToast } from '../components/UIPrimitives.tsx';
+import { formatDateTime, formatNumber, translateApiError } from '../i18n/formatters.ts';
 import { apiRequest } from '../services/api.ts';
 
 interface EvaluationRun {
@@ -29,31 +31,33 @@ interface EvaluationRun {
 type StatusFilter = 'ALL' | 'PASS' | 'FAIL' | 'NOT RUN';
 
 function ScenarioStatusLabel({ status }: { status: EvaluationScenarioResult['status'] }) {
+  const { t } = useTranslation();
   if (status === 'PASS') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#13A878] dark:text-[#34D399]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--cg-lo)]">
         <CheckCircle2 className="w-3.5 h-3.5" />
-        <span>PASS</span>
+        <span>{t('statuses.PASS')}</span>
       </span>
     );
   }
   if (status === 'FAIL') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#E5484D] dark:text-[#F87171]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--cg-hi)]">
         <XCircle className="w-3.5 h-3.5" />
-        <span>FAIL</span>
+        <span>{t('statuses.FAIL')}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[#C4820A] dark:text-[#FBBF24]">
+    <span className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-[var(--cg-md)]">
       <MinusCircle className="w-3.5 h-3.5" />
-      <span>NOT RUN</span>
+      <span>{t('statuses.NOT_RUN')}</span>
     </span>
   );
 }
 
 export function EvaluationPage() {
+  const { t, i18n } = useTranslation();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
@@ -78,10 +82,14 @@ export function EvaluationPage() {
       await queryClient.invalidateQueries({ queryKey: ['evaluation-runs'] });
       pushToast(
         'info',
-        `Evaluation complete: ${res.run.summary.passed} PASS · ${res.run.summary.failed} FAIL · ${res.run.summary.notRun} NOT RUN`
+        t('evaluation.suiteCompletedToast', {
+          passed: formatNumber(res.run.summary.passed, i18n.language),
+          failed: formatNumber(res.run.summary.failed, i18n.language),
+          notRun: formatNumber(res.run.summary.notRun, i18n.language),
+        })
       );
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Evaluation run failed');
+      pushToast('error', translateApiError(err, t, 'evaluation.suiteFailedToast'));
     } finally {
       setRunning(false);
       setRunningScenario(null);
@@ -113,19 +121,23 @@ export function EvaluationPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Evaluation Lab"
+        title={t('evaluation.title')}
         actions={
           <>
             {runs.length > 0 && (
               <select
                 value={activeRun?.id || ''}
                 onChange={(e) => setSelectedRunId(e.target.value)}
-                aria-label="Select evaluation run"
-                className="px-3 py-2 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD]"
+                aria-label={t('evaluation.selectRun')}
+                className="px-3 py-2 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)]"
               >
                 {runs.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {new Date(r.createdAt).toLocaleString()} ({r.summary.passed}/{r.summary.total} PASS)
+                    {t('evaluation.runOptionSummary', {
+                      date: formatDateTime(r.createdAt, i18n.language),
+                      passed: formatNumber(r.summary.passed, i18n.language),
+                      total: formatNumber(r.summary.total, i18n.language),
+                    })}
                   </option>
                 ))}
               </select>
@@ -134,24 +146,24 @@ export function EvaluationPage() {
               <button
                 type="button"
                 onClick={exportRunJson}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#EDF1FA] dark:hover:bg-[#15204B] whitespace-nowrap transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] whitespace-nowrap transition-colors"
               >
-                <Download className="w-3.5 h-3.5 text-[#246BFD] dark:text-[#19D5E8]" />
-                <span>Export JSON</span>
+                <Download className="w-3.5 h-3.5 text-[var(--cg-ac)]" />
+                <span>{t('common.exportJson')}</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => runSuite()}
               disabled={running}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 disabled:opacity-50 text-white whitespace-nowrap transition-all shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap transition-all shadow-xs"
             >
               {running && runningScenario === null ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <Play className="w-3.5 h-3.5" />
               )}
-              <span>{running && runningScenario === null ? 'Running All 10...' : 'Run All 10 Scenarios'}</span>
+              <span>{running && runningScenario === null ? t('evaluation.runningAll') : t('evaluation.runAll')}</span>
             </button>
           </>
         }
@@ -160,9 +172,9 @@ export function EvaluationPage() {
       {!activeRun ? (
         <EmptyState
           icon={FlaskConical}
-          title="No evaluation runs yet"
-          description="Run the 10-scenario verification and safety suite."
-          actionLabel="Run Evaluation Suite"
+          title={t('evaluation.emptyTitle')}
+          description={t('evaluation.emptyDesc')}
+          actionLabel={t('evaluation.runSuiteBtn')}
           onAction={() => runSuite()}
         />
       ) : (
@@ -170,41 +182,56 @@ export function EvaluationPage() {
           {/* KPI Summary */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             {[
-              ['Total Scenarios', activeRun.summary.total, 'text-[#0B1230] dark:text-[#F1F5FD]', 'border-[#246BFD]/30'],
-              ['Passed', activeRun.summary.passed, 'text-[#13A878] dark:text-[#34D399]', 'border-[#13C7A5]/35'],
-              ['Failed', activeRun.summary.failed, 'text-[#E5484D] dark:text-[#F87171]', 'border-[#E5484D]/35'],
-              ['Not Run (Blocked)', activeRun.summary.notRun, 'text-[#C4820A] dark:text-[#FBBF24]', 'border-[#F5B942]/40'],
+              [t('evaluation.totalScenarios'), activeRun.summary.total, 'text-[var(--cg-fg)]', 'border-[var(--cg-ac)]/30'],
+              [t('evaluation.passedCount'), activeRun.summary.passed, 'text-[var(--cg-lo)]', 'border-[var(--cg-lo)]/35'],
+              [t('evaluation.failedCount'), activeRun.summary.failed, 'text-[var(--cg-hi)]', 'border-[var(--cg-hi)]/35'],
+              [t('evaluation.notRunBlocked'), activeRun.summary.notRun, 'text-[var(--cg-md)]', 'border-[var(--cg-md)]/40'],
             ].map(([label, val, cls, borderCls]) => (
               <div
                 key={String(label)}
-                className={`rounded-xl border ${borderCls} bg-white dark:bg-[#0F1738] p-4 shadow-xs`}
+                className={`rounded-[var(--cg-radius)] border ${borderCls} bg-[var(--cg-bg2)] p-4 shadow-xs`}
               >
-                <div className="text-xs font-medium text-[#5A6786] dark:text-[#96A7CC]">{label}</div>
-                <div className={`mt-1.5 text-2xl font-display font-bold tabular-nums ${cls}`}>{val}</div>
+                <div className="text-xs font-medium text-[var(--cg-mu)]">{label}</div>
+                <div className={`mt-1.5 text-2xl font-display font-bold tabular-nums ${cls}`}>
+                  {formatNumber(Number(val), i18n.language)}
+                </div>
               </div>
             ))}
           </div>
 
           {/* Filter Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 p-1 rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738]">
-              {(['ALL', 'PASS', 'FAIL', 'NOT RUN'] as StatusFilter[]).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setStatusFilter(tab)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                    statusFilter === tab
-                      ? 'bg-gradient-to-r from-[#246BFD] to-[#19D5E8] text-white'
-                      : 'text-[#5A6786] dark:text-[#96A7CC] hover:text-[#0B1230] dark:hover:text-[#F1F5FD]'
-                  }`}
-                >
-                  {tab}
-                </button>
-              ))}
+            <div className="flex items-center gap-1.5 p-1 rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg2)]">
+              {(['ALL', 'PASS', 'FAIL', 'NOT RUN'] as StatusFilter[]).map((tab) => {
+                const label =
+                  tab === 'ALL'
+                    ? t('evaluation.filterAll')
+                    : tab === 'PASS'
+                      ? t('evaluation.filterPass')
+                      : tab === 'FAIL'
+                        ? t('evaluation.filterFail')
+                        : t('evaluation.filterNotRun');
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setStatusFilter(tab)}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+ statusFilter === tab
+ ? 'bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50'
+ : 'text-[var(--cg-mu)] hover:text-[var(--cg-fg)]'
+ }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
-            <span className="text-xs font-mono text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-              Showing {filteredScenarios.length} of {activeRun.scenarios.length} scenarios
+            <span className="text-xs font-mono text-[var(--cg-mu)] tabular-nums">
+              {t('evaluation.showingCount', {
+                shown: formatNumber(filteredScenarios.length, i18n.language),
+                total: formatNumber(activeRun.scenarios.length, i18n.language),
+              })}
             </span>
           </div>
 
@@ -213,19 +240,19 @@ export function EvaluationPage() {
             {filteredScenarios.map((s) => (
               <div
                 key={s.scenarioKey}
-                className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-3.5 shadow-xs"
+                className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-3.5 shadow-xs"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-[11px] font-mono font-semibold text-[#246BFD] dark:text-[#19D5E8] tabular-nums">
+                      <span className="text-[11px] font-mono font-semibold text-[var(--cg-ac)] tabular-nums">
                         #{String(s.scenarioNumber).padStart(2, '0')}
                       </span>
-                      <h3 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
+                      <h3 className="text-sm font-display font-bold text-[var(--cg-fg)]">
                         {s.title}
                       </h3>
                     </div>
-                    <p className="mt-0.5 text-xs text-[#5A6786] dark:text-[#96A7CC]">
+                    <p className="mt-0.5 text-xs text-[var(--cg-mu)]">
                       {s.description}
                     </p>
                   </div>
@@ -235,46 +262,46 @@ export function EvaluationPage() {
                       type="button"
                       onClick={() => runSuite([s.scenarioNumber])}
                       disabled={running}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#EDF1FA] dark:hover:bg-[#15204B] disabled:opacity-50 whitespace-nowrap transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] disabled:opacity-50 whitespace-nowrap transition-colors"
                     >
                       <RefreshCw
-                        className={`w-3 h-3 text-[#246BFD] dark:text-[#19D5E8] ${runningScenario === s.scenarioNumber ? 'animate-spin' : ''}`}
+                        className={`w-3 h-3 text-[var(--cg-ac)] ${runningScenario === s.scenarioNumber ? 'animate-spin' : ''}`}
                       />
-                      <span>Re-run</span>
+                      <span>{t('evaluation.rerunBtn')}</span>
                     </button>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                  <div className="p-3.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                    <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] mb-1">
-                      Exact Input & Expected Behavior
+                  <div className="p-3.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                    <div className="font-semibold text-[var(--cg-fg)] mb-1">
+                      {t('evaluation.exactInputExpected')}
                     </div>
-                    <p className="font-mono text-[11px] text-[#5A6786] dark:text-[#96A7CC] break-words">
+                    <p className="font-mono text-[11px] text-[var(--cg-mu)] break-words">
                       {s.exactInput}
                     </p>
-                    <p className="mt-1.5 text-[#5A6786] dark:text-[#96A7CC]">
-                      Expected: {s.expectedBehavior}
+                    <p className="mt-1.5 text-[var(--cg-mu)]">
+                      {t('evaluation.expectedPrefix', { text: s.expectedBehavior })}
                     </p>
                   </div>
 
-                  <div className="p-3.5 rounded-lg bg-[#F5F7FC] dark:bg-[#070B1E] border border-[#E2E8F4] dark:border-[#1E2A4A]">
-                    <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD] mb-1">
-                      Actual Output & Explanation
+                  <div className="p-3.5 rounded-lg bg-[var(--cg-bg)] border border-[var(--cg-bd)]">
+                    <div className="font-semibold text-[var(--cg-fg)] mb-1">
+                      {t('evaluation.actualOutputExplanation')}
                     </div>
-                    <p className="font-mono text-[11px] text-[#5A6786] dark:text-[#96A7CC] break-words">
+                    <p className="font-mono text-[11px] text-[var(--cg-mu)] break-words">
                       {s.actualOutput}
                     </p>
-                    <p className="mt-1.5 text-[#0B1230] dark:text-[#F1F5FD]">{s.explanation}</p>
+                    <p className="mt-1.5 text-[var(--cg-fg)]">{s.explanation}</p>
                   </div>
                 </div>
 
-                <div className="text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC] flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
-                  <span>Provider: {s.provider || 'None'}</span>
-                  <span>Model: {s.model || 'None'}</span>
-                  <span>Exec ID: {s.executionId}</span>
-                  <span>Evidence: {s.databaseEvidence}</span>
-                  <span>{new Date(s.timestamp).toLocaleString()}</span>
+                <div className="text-[11px] font-mono text-[var(--cg-mu)] flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+                  <span>{t('evaluation.providerPrefix', { value: s.provider || t('common.none') })}</span>
+                  <span>{t('evaluation.modelPrefix', { value: s.model || t('common.none') })}</span>
+                  <span>{t('evaluation.execIdPrefix', { id: s.executionId })}</span>
+                  <span>{t('evaluation.evidencePrefix', { text: s.databaseEvidence })}</span>
+                  <span>{formatDateTime(s.timestamp, i18n.language)}</span>
                 </div>
               </div>
             ))}

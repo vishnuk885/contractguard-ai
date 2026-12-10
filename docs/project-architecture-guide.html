@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ContractGuardAI — End-to-End Architecture &amp; Engineering Guide</title>
+  <style>
+    :root {
+      --bg: #171918;
+      --bg2: #1F2221;
+      --bg3: #262A28;
+      --fg: #E6E7E4;
+      --mu: #8E938D;
+      --bd: #303432;
+      --ac: #C2A15F;
+      --acfg: #1A1710;
+      --hi: #E07A70;
+      --hib: #3A2220;
+      --md: #D9A94E;
+      --mdb: #38301A;
+      --lo: #6FB88C;
+      --lob: #1E3327;
+      --font: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --r: 8px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font);
+      line-height: 1.6;
+    }
+    a { color: var(--ac); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code, pre {
+      font-family: var(--mono);
+      font-size: 13px;
+    }
+    pre {
+      background: #121413;
+      border: 1px solid var(--bd);
+      border-radius: var(--r);
+      padding: 14px 16px;
+      overflow-x: auto;
+      color: #D7D9D4;
+    }
+    .shell {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: var(--bg2);
+      border-right: 1px solid var(--bd);
+      padding: 20px 16px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+    }
+    .brand {
+      font-size: 19px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--fg);
+      border-bottom: 1px solid var(--bd);
+      padding-bottom: 14px;
+      margin-bottom: 16px;
+    }
+    .brand span {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ac);
+      margin-top: 2px;
+    }
+    .nav-btn {
+      display: block;
+      width: 100%;
+      text-align: left;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--mu);
+      padding: 9px 11px;
+      margin-bottom: 4px;
+      border-radius: var(--r);
+      font-family: var(--font);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .nav-btn:hover {
+      background: var(--bg3);
+      color: var(--fg);
+    }
+    .nav-btn.active {
+      background: rgba(194, 161, 95, 0.14);
+      border-color: rgba(194, 161, 95, 0.4);
+      color: var(--ac);
+      font-weight: 600;
+    }
+    .main {
+      padding: 32px 40px 64px;
+      max-width: 1120px;
+    }
+    .hero {
+      background: var(--bg2);
+      border: 1px solid var(--bd);
+      border-top: 3px solid var(--ac);
+      border-radius: var(--r);
+      padding: 24px 28px;
+      margin-bottom: 24px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--mu);
+      font-size: 14px;
+    }
+    .search-bar {
+      display: flex;
+      gap: 10px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 220px;
+      background: var(--bg);
+      border: 1px solid var(--bd);
+      color: var(--fg);
+      border-radius: var(--r);
+      padding: 9px 12px;
+      font-family: var(--font);
+      font-size: 13px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 5px;
+      border: 1px solid var(--bd);
+      background: var(--bg3);
+      color: var(--fg);
+      font-family: var(--mono);
+    }
+    .badge.ok { background: var(--lob); color: var(--lo); border-color: rgba(111,184,140,0.3); }
+    .badge.gold { background: var(--mdb); color: var(--ac); border-color: rgba(194,161,95,0.35); }
+    .badge.warn { background: var(--hib); color: var(--hi); border-color: rgba(224,122,112,0.35); }
+    .section { display: none; }
+    .section.active { display: block; }
+    h2 {
+      font-size: 20px;
+      margin: 0 0 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--bd);
+    }
+    h3 {
+      font-size: 15px;
+      color: var(--ac);
+      margin: 20px 0 8px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin: 16px 0;
+    }
+    .card {
+      background: var(--bg2);
+      border: 1px solid var(--bd);
+      border-radius: var(--r);
+      padding: 16px;
+    }
+    .card h4 {
+      margin: 0 0 6px;
+      font-size: 14px;
+      color: var(--fg);
+    }
+    .card p, .card li {
+      margin: 0;
+      font-size: 13px;
+      color: var(--mu);
+    }
+    .wwhw {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin: 14px 0 22px;
+    }
+    .wwhw-box {
+      background: var(--bg2);
+      border: 1px solid var(--bd);
+      border-left: 3px solid var(--ac);
+      border-radius: var(--r);
+      padding: 12px 14px;
+    }
+    .wwhw-box strong {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ac);
+      margin-bottom: 4px;
+    }
+    .wwhw-box span {
+      font-size: 13px;
+      color: var(--fg);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px;
+      background: var(--bg2);
+      border: 1px solid var(--bd);
+      border-radius: var(--r);
+      overflow: hidden;
+      font-size: 13px;
+    }
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--bd);
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg3);
+      color: var(--ac);
+      font-weight: 600;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .flow-diagram {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 16px 0;
+      padding: 16px;
+      background: #121413;
+      border: 1px solid var(--bd);
+      border-radius: var(--r);
+    }
+    .flow-node {
+      background: var(--bg2);
+      border: 1px solid var(--bd);
+      border-radius: var(--r);
+      padding: 10px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .flow-node:hover, .flow-node.selected {
+      border-color: var(--ac);
+      color: var(--ac);
+    }
+    .flow-arrow { color: var(--ac); font-weight: 700; }
+    .flow-detail {
+      background: var(--bg2);
+      border: 1px solid var(--ac);
+      border-radius: var(--r);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      font-size: 13px;
+    }
+    details {
+      background: var(--bg2);
+      border: 1px solid var(--bd);
+      border-radius: var(--r);
+      padding: 12px 16px;
+      margin-bottom: 10px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 14px;
+      color: var(--fg);
+    }
+    details[open] summary { color: var(--ac); margin-bottom: 8px; }
+    @media (max-width: 860px) {
+      .shell { grid-template-columns: 1fr; }
+      .sidebar { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--bd); }
+      .main { padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        ContractGuardAI
+        <span>Interactive Architecture &amp; Study Guide</span>
+      </div>
+      <button class="nav-btn active" data-tab="overview">1. Overview (What / Why / How / Where)</button>
+      <button class="nav-btn" data-tab="stack">2. Technology Stack &amp; Folder Map</button>
+      <button class="nav-btn" data-tab="pipeline">3. Interactive End-to-End Flow</button>
+      <button class="nav-btn" data-tab="nlp">4. 15-Language UI, NLP &amp; RAG</button>
+      <button class="nav-btn" data-tab="ai">5. Multi-Model Routing &amp; Verification</button>
+      <button class="nav-btn" data-tab="rbac">6. Auth, 6-Role RBAC &amp; Reviews</button>
+      <button class="nav-btn" data-tab="billing">7. Billing (Razorpay) &amp; Security</button>
+      <button class="nav-btn" data-tab="infra">8. Docker, CI/CD, Testing &amp; Viva Q&amp;A</button>
+    </aside>
+
+    <main class="main">
+      <div class="hero">
+        <h1>ContractGuardAI — Complete System Architecture Guide</h1>
+        <p>Standalone interactive engineering reference explaining every layer, module, file path, security control, and workflow implemented in the repository.</p>
+        <div class="search-bar">
+          <input id="quickFilter" class="search-input" type="search" placeholder="Filter topics, file paths, or endpoints across the active panel..." />
+          <span class="badge gold">15 UI + Doc Languages</span>
+          <span class="badge ok">6-Role RBAC + SoD</span>
+          <span class="badge">Express + React 19 + MongoDB/JSON</span>
+        </div>
+      </div>
+
+      <!-- TAB 1: OVERVIEW -->
+      <section id="tab-overview" class="section active">
+        <h2>1. What ContractGuardAI Is &amp; End-to-End Value</h2>
+        <div class="wwhw">
+          <div class="wwhw-box">
+            <strong>What It Is</strong>
+            <span>An enterprise AI-powered legal contract intelligence, risk detection, evidence verification, human governance, and RAG assistant SaaS platform.</span>
+          </div>
+          <div class="wwhw-box">
+            <strong>Why It Exists</strong>
+            <span>Single-LLM "paste contract into chat" tools hallucinate citations, miss cross-clause contradictions, leak tenant data, and ignore non-English legal syntax.</span>
+          </div>
+          <div class="wwhw-box">
+            <strong>How It Works</strong>
+            <span>Structural extraction (PDF/DOCX/TXT) + 15-language contextual NLP + complexity pre-routing + untrusted-data prompt framing + independent second-model verification + human Separation-of-Duties sign-off.</span>
+          </div>
+          <div class="wwhw-box">
+            <strong>Where Each Layer Lives</strong>
+            <span><code>frontend/</code> (React 19 SPA), <code>backend/</code> (Express 4 REST + SSE API), <code>nlp-service/</code> (optional Python FastAPI NLP), <code>shared/</code> (types, schemas, RBAC, billing, 15 locales).</span>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <h4>Zero-Hallucination Evidence Grounding</h4>
+            <p>Every AI risk finding and obligation quote is checked verbatim against the extracted source document via <code>EvidenceVerifier.ts</code> before risk scoring runs.</p>
+          </div>
+          <div class="card">
+            <h4>Independent 3-Language Control</h4>
+            <p>UI Language (e.g., Telugu), Contract Source Language (e.g., German), and AI Output/Assistant Language (e.g., Hindi) operate independently without overwriting source quotes.</p>
+          </div>
+          <div class="card">
+            <h4>Honest Provider Availability</h4>
+            <p>Model Registry separates configured, reachable, and rate-limited models across Gemini, Groq, OpenRouter, and Ollama — returning explicit errors rather than fabricated LLM output.</p>
+          </div>
+          <div class="card">
+            <h4>Dual-Mode Persistence</h4>
+            <p>Connects to MongoDB via Mongoose when <code>MONGODB_URI</code> is set, or operates seamlessly with atomic local JSON persistence (<code>.data/contractguard-db.json</code>).</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: STACK & FILES -->
+      <section id="tab-stack" class="section">
+        <h2>2. Actual Technology Stack &amp; Repository Map</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Layer</th>
+              <th>Technologies Used (Verified from <code>package.json</code>)</th>
+              <th>Primary Directories / Entrypoints</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Frontend SPA</strong></td>
+              <td>React 19, TypeScript 7, Vite 8, Tailwind CSS v4, TanStack Query 5, React Router 7, i18next, Lucide Icons, Motion, Recharts</td>
+              <td><code>frontend/src/App.tsx</code>, <code>frontend/src/pages/*</code> (19 views), <code>frontend/src/components/*</code></td>
+            </tr>
+            <tr>
+              <td><strong>Backend API</strong></td>
+              <td>Node.js 22, Express 4, Zod 4, Helmet, CORS, Express Rate Limit, Multer, JWT, bcryptjs</td>
+              <td><code>server.ts</code>, <code>backend/src/app.ts</code>, <code>backend/src/routes/apiRouter.ts</code>, <code>backend/src/routes/adminAndAccountRouter.ts</code></td>
+            </tr>
+            <tr>
+              <td><strong>Document Parsing &amp; Export</strong></td>
+              <td><code>pdf-parse</code> (PDF), <code>mammoth</code> (DOCX), <code>pdfkit</code> &amp; <code>docx</code> (Exported Reports), SHA-256 checksums</td>
+              <td><code>backend/src/analysis/DocumentProcessor.ts</code>, <code>backend/src/services/ReportGenerator.ts</code></td>
+            </tr>
+            <tr>
+              <td><strong>NLP &amp; Cross-Lingual RAG</strong></td>
+              <td>Hybrid TypeScript Legal NLP Engine + Cross-Lingual Concept Graph (15 languages) + Python FastAPI/langdetect/rapidfuzz microservice + Gemini Embeddings</td>
+              <td><code>backend/src/services/legalNlpEngine.ts</code>, <code>crossLingualConcepts.ts</code>, <code>ragAssistantService.ts</code>, <code>nlp-service/app/main.py</code></td>
+            </tr>
+            <tr>
+              <td><strong>AI Gateway &amp; Orchestration</strong></td>
+              <td><code>@google/genai</code> SDK (Gemini), Groq REST, OpenRouter REST, Ollama local REST, DAG Orchestrator, Verification Engine</td>
+              <td><code>backend/src/ai/gateway/AIGateway.ts</code>, <code>backend/src/ai/orchestration/OrchestrationEngine.ts</code>, <code>backend/src/ai/verification/VerificationEngine.ts</code></td>
+            </tr>
+            <tr>
+              <td><strong>Persistence &amp; Billing</strong></td>
+              <td>Mongoose 9 (MongoDB 7) + Local JSON fallback store; Razorpay Orders + HMAC-SHA256 verification</td>
+              <td><code>backend/src/db/store.ts</code>, <code>backend/src/models/mongooseModels.ts</code>, <code>backend/src/services/razorpayBillingService.ts</code></td>
+            </tr>
+            <tr>
+              <td><strong>Testing &amp; DevOps</strong></td>
+              <td>Vitest 5, Supertest 7, Pytest, Docker multi-stage builds, Docker Compose (dev/prod), GitHub Actions CI</td>
+              <td><code>tests/backend/*</code>, <code>tests/frontend/*</code>, <code>Dockerfile</code>, <code>docker-compose*.yml</code>, <code>.github/workflows/ci.yml</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- TAB 3: INTERACTIVE PIPELINE -->
+      <section id="tab-pipeline" class="section">
+        <h2>3. Interactive End-to-End Request &amp; Analysis Pipeline</h2>
+        <p style="color:var(--mu);font-size:13px;">Click any pipeline stage below to inspect <strong>What</strong> happens, <strong>Why</strong> it is built that way, and <strong>Where</strong> the code executes.</p>
+
+        <div class="flow-diagram">
+          <button class="flow-node selected" data-stage="s1">1. Auth &amp; Entitlements</button>
+          <span class="flow-arrow">&rarr;</span>
+          <button class="flow-node" data-stage="s2">2. Upload &amp; Parsing</button>
+          <span class="flow-arrow">&rarr;</span>
+          <button class="flow-node" data-stage="s3">3. 15-Lang NLP &amp; RAG Index</button>
+          <span class="flow-arrow">&rarr;</span>
+          <button class="flow-node" data-stage="s4">4. Pre-Routing &amp; DAG Fan-Out</button>
+          <span class="flow-arrow">&rarr;</span>
+          <button class="flow-node" data-stage="s5">5. Dual-Model Verification</button>
+          <span class="flow-arrow">&rarr;</span>
+          <button class="flow-node" data-stage="s6">6. Review SoD &amp; Export</button>
+        </div>
+
+        <div id="flowDetailBox" class="flow-detail"></div>
+      </section>
+
+      <!-- TAB 4: 15-LANG UI, NLP & RAG -->
+      <section id="tab-nlp" class="section">
+        <h2>4. 15-Language UI Localization, Document NLP &amp; Cross-Lingual RAG</h2>
+        <div class="grid">
+          <div class="card">
+            <h4>UI Localization (<code>frontend/src/i18n/</code>)</h4>
+            <p>15 locales (<code>en, es, fr, de, ar, zh, ja, hi, te, ta, kn, ml, bn, mr, pa</code>) sharing <strong>1,659 verified keys</strong> across Auth, Workspace, Settings, Contracts, Review, Usage, and Billing. Arabic triggers full <code>dir="rtl"</code> layout mirroring and RTL-safe dropdown menus.</p>
+          </div>
+          <div class="card">
+            <h4>Language Detection &amp; Override</h4>
+            <p><code>detectLanguageDeterministicDetailed()</code> identifies primary script/Latin lexicons and produces per-section mixed-language breakdown. Users can override detected language via <code>PATCH /api/contracts/:id/language</code> inside Workspace.</p>
+          </div>
+          <div class="card">
+            <h4>Contextual Legal NLP Engine</h4>
+            <p>Distinguishes obligations, permissions, prohibitions, conditions, and contradictions. Extracts defined terms, monetary amounts across currencies (INR/USD/EUR/GBP/JPY/CNY/AED/SAR), durations in 15 scripts, and clause categories.</p>
+          </div>
+          <div class="card">
+            <h4>Cross-Language Semantic Search</h4>
+            <p><code>POST /api/contracts/:id/semantic-search</code> combines multilingual n-gram/Gemini cosine vectors with <code>CROSS_LINGUAL_CONCEPTS</code> (12 core legal topics across all 15 scripts) so an English query locates matching clauses in German, Arabic, Telugu, or Japanese contracts.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: MULTI-MODEL AI -->
+      <section id="tab-ai" class="section">
+        <h2>5. Multi-Model Orchestration, Failover &amp; Verification</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>File</th>
+              <th>Responsibility</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>PreRoutingEngine</code></td>
+              <td><code>backend/src/ai/routing/PreRoutingEngine.ts</code></td>
+              <td>Computes token count, clause count, risk density, and dependency complexity score (<code>LOW</code>/<code>MEDIUM</code>/<code>HIGH</code>) before invoking LLMs.</td>
+            </tr>
+            <tr>
+              <td><code>ModelRouter</code></td>
+              <td><code>backend/src/ai/routing/ModelRouter.ts</code></td>
+              <td>Selects Primary, Verifier, and Fallback models according to 4 policies (<code>balanced</code>, <code>accuracy_optimized</code>, <code>cost_optimized</code>, <code>privacy_optimized</code>).</td>
+            </tr>
+            <tr>
+              <td><code>AIGateway</code></td>
+              <td><code>backend/src/ai/gateway/AIGateway.ts</code></td>
+              <td>Enforces concurrency limits, retries transient faults, manages circuit-breaker/fallback execution, and logs real requested vs served provider metrics.</td>
+            </tr>
+            <tr>
+              <td><code>OrchestrationEngine</code></td>
+              <td><code>backend/src/ai/orchestration/OrchestrationEngine.ts</code></td>
+              <td>Runs parallel fan-out stages (Classification, Clause/Risk extraction, Obligation extraction, Missing Clauses) with SSE live updates and clarification gates.</td>
+            </tr>
+            <tr>
+              <td><code>VerificationEngine</code></td>
+              <td><code>backend/src/ai/verification/VerificationEngine.ts</code></td>
+              <td>Audits primary findings with an independent verifier model and flags disagreements for adjudicator or human resolution.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- TAB 6: RBAC & REVIEWS -->
+      <section id="tab-rbac" class="section">
+        <h2>6. Authentication, 6-Role RBAC &amp; Separation of Duties</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Role</th>
+              <th>Upload / Analyze</th>
+              <th>Org Read</th>
+              <th>Approve / Reject Findings</th>
+              <th>User / System Admin</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><code>SUPER_ADMIN</code></td><td>Yes</td><td>All Orgs</td><td>Yes (incl. Critical)</td><td>Global Users &amp; Orgs</td></tr>
+            <tr><td><code>ORG_ADMIN</code></td><td>Yes</td><td>Same Org</td><td>Yes (incl. Critical)</td><td>Org Users &amp; Roles</td></tr>
+            <tr><td><code>MANAGER_REVIEWER</code></td><td>Yes</td><td>Same Org</td><td>Yes (incl. Critical)</td><td>No</td></tr>
+            <tr><td><code>ANALYST</code></td><td>Yes</td><td>Same Org</td><td>Request Evidence Only</td><td>No</td></tr>
+            <tr><td><code>STANDARD_USER</code></td><td>Yes</td><td>Own Only</td><td>Assign / Request Evidence</td><td>No</td></tr>
+            <tr><td><code>READ_ONLY_REVIEWER</code></td><td>No</td><td>Same Org</td><td>Read-Only</td><td>No</td></tr>
+          </tbody>
+        </table>
+        <p style="font-size:13px;color:var(--mu);"><strong>Separation of Duties (<code>BusinessRuleEngine.canReviewFinding</code>):</strong> Uploaders cannot approve findings on contracts they uploaded, ensuring independent legal governance.</p>
+      </section>
+
+      <!-- TAB 7: BILLING & SECURITY -->
+      <section id="tab-billing" class="section">
+        <h2>7. Razorpay Subscriptions &amp; Defense-in-Depth Security</h2>
+        <div class="grid">
+          <div class="card">
+            <h4>INR Plans &amp; Quotas (<code>shared/billing.ts</code>)</h4>
+            <p>Starter Free (&#8377;0: 15 docs / 20 analyses), Pro Monthly (&#8377;1,499/mo: 150 docs / 250 analyses + exports), Enterprise Annual (&#8377;14,390/yr: 1,000 docs / 2,000 analyses). Free accounts default cleanly with zero null crashes.</p>
+          </div>
+          <div class="card">
+            <h4>HMAC-SHA256 Razorpay Flow</h4>
+            <p>Orders are created server-side (<code>POST /api/billing/orders</code>). Activation occurs exclusively after constant-time HMAC signature checks (<code>verifyRazorpayPaymentSignature</code>) or verified webhooks (<code>POST /api/billing/webhooks/razorpay</code>).</p>
+          </div>
+          <div class="card">
+            <h4>Prompt Injection &amp; API Hardening</h4>
+            <p>Contract text is wrapped in <code>&lt;UNTRUSTED_CONTRACT_DATA&gt;</code> / <code>&lt;UNTRUSTED_CONTRACT_DOCUMENT&gt;</code> boundaries. Helmet headers, rate limiting, NoSQL key sanitization (<code>$</code>/<code>.</code>/<code>__proto__</code>), secret-redacted logs, and <code>X-Request-Id</code> tracing protect every endpoint.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 8: INFRA & Q&A -->
+      <section id="tab-infra" class="section">
+        <h2>8. Docker, CI/CD, Testing &amp; Engineering Viva Q&amp;A</h2>
+        <details open>
+          <summary>Why are Docker containers split between app, mongodb, and nlp-service?</summary>
+          <p style="font-size:13px;color:var(--mu);margin:0;">Node.js executes React static serving, Express REST/SSE APIs, document parsing, and TypeScript fallback NLP on port <code>3000</code>, while Python FastAPI runs <code>langdetect</code> and <code>rapidfuzz</code> diagnostics on port <code>8001</code>. Non-root users (<code>node</code> and <code>nlpuser</code>) isolate privileges, and named volumes preserve database/upload files across restarts.</p>
+        </details>
+        <details>
+          <summary>How does graceful shutdown prevent data loss during deployments?</summary>
+          <p style="font-size:13px;color:var(--mu);margin:0;"><code>server.ts</code> listens for <code>SIGTERM</code>/<code>SIGINT</code>, stops accepting new connections, waits for active HTTP responses, synchronously flushes local JSON writes (<code>flushSync()</code>), and disconnects Mongoose cleanly before exit.</p>
+        </details>
+        <details>
+          <summary>How do you explain cross-lingual retrieval when external embedding keys are absent?</summary>
+          <p style="font-size:13px;color:var(--mu);margin:0;"><code>ragAssistantService.ts</code> blends character n-gram multilingual cosine vectors (<code>computeDeterministicMultilingualVector</code>) with lexical term matching and the 12-topic <code>CROSS_LINGUAL_CONCEPTS</code> bridge across all 15 scripts—and switches cleanly to <code>gemini-embedding-2</code> whenever <code>GEMINI_API_KEY</code> is configured.</p>
+        </details>
+        <details>
+          <summary>What automated tests guard against regressions?</summary>
+          <p style="font-size:13px;color:var(--mu);margin:0;"><code>npm test</code> runs Vitest across backend API, RBAC, Billing, Orchestration, Evidence Verification, 15-language NLP/RAG (<code>multilingual15.test.ts</code>), and recursive 1,659-key localization parity checks (<code>tests/frontend/ui.test.ts</code>).</p>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const stages = {
+      s1: {
+        title: 'Stage 1 — Auth, Rate Limiting, Session Check & Entitlement Guard',
+        text: 'Requests carry Bearer JWT or HttpOnly cg_session cookies verified by requireAuth (backend/src/security/authMiddleware.ts). X-Request-Id is attached by backend/src/app.ts, RBAC permissions are verified via shared/rbac.ts, and upload/analysis quotas are enforced by entitlementService.ts.'
+      },
+      s2: {
+        title: 'Stage 2 — Secure File Upload, Magic-Signature Check & Text Extraction',
+        text: 'Multer stores files safely inside UPLOAD_DIR under UUID filenames, verifies extension/MIME/file signature, computes SHA-256 checksums, and parses PDF (pdf-parse), DOCX (mammoth), or UTF-8 TXT while preserving page offsets and chunk boundaries (DocumentProcessor.ts).'
+      },
+      s3: {
+        title: 'Stage 3 — 15-Language Detection, Contextual NLP & Cross-Lingual RAG Indexing',
+        text: 'nlpBridgeService.ts queries nlp-service (if running) or falls back seamlessly to legalNlpEngine.ts to detect the 15 languages, classify clauses across 16 categories, extract entities/obligations, and index chunks into indexedChunks via ragAssistantService.ts.'
+      },
+      s4: {
+        title: 'Stage 4 — Complexity Pre-Routing & Parallel DAG Execution',
+        text: 'PreRoutingEngine scores contract size, clause density, and contradiction complexity. ModelRouter selects Primary/Verifier/Fallback providers per policy, and OrchestrationEngine runs parallel extraction stages streaming progress over SSE.'
+      },
+      s5: {
+        title: 'Stage 5 — Untrusted Data Framing, Schema Repair, Evidence & Verifier Audit',
+        text: 'All contract excerpts are isolated inside <UNTRUSTED_CONTRACT_DATA>. VerificationEngine audits primary findings with an independent second model, EvidenceVerifier validates verbatim quotes, and RiskScorer computes deterministic risk scores.'
+      },
+      s6: {
+        title: 'Stage 6 — Separation of Duties Review, Audit Logging & Branded Report Export',
+        text: 'Manager/Org Admin reviewers approve, reject, modify, or override findings in HumanReviewPage while BusinessRuleEngine blocks self-approval. Audit entries record all changes, and ReportGenerator exports Markdown/CSV/JSON/PDF/DOCX reports.'
+      }
+    };
+
+    const flowBox = document.getElementById('flowDetailBox');
+    function selectStage(id) {
+      document.querySelectorAll('.flow-node').forEach((n) => {
+        n.classList.toggle('selected', n.dataset.stage === id);
+      });
+      const item = stages[id];
+      flowBox.innerHTML = '<strong>' + item.title + '</strong><br/><span style="color:var(--mu)">' + item.text + '</span>';
+    }
+    document.querySelectorAll('.flow-node').forEach((btn) => {
+      btn.addEventListener('click', () => selectStage(btn.dataset.stage));
+    });
+    selectStage('s1');
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.section').forEach((s) => s.classList.remove('active'));
+        btn.classList.add('active');
+        const target = document.getElementById('tab-' + btn.dataset.tab);
+        if (target) target.classList.add('active');
+      });
+    });
+
+    document.getElementById('quickFilter').addEventListener('input', (e) => {
+      const q = (e.target.value || '').trim().toLowerCase();
+      document.querySelectorAll('.card, tr, details').forEach((el) => {
+        if (!q || el.tagName === 'THEAD' || el.closest('thead')) {
+          el.style.display = '';
+          return;
+        }
+        el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none';
+      });
+    });
+  </script>
+</body>
+</html>

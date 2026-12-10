@@ -11,10 +11,16 @@ import {
   ContractCategoryEnum,
   DisagreementResolutionInputSchema,
   LoginInputSchema,
+  PricingUpdateInputSchema,
   RegisterInputSchema,
+  ResendVerificationInputSchema,
+  ResetPasswordInputSchema,
+  ReviewAssignInputSchema,
   ReviewDecisionInputSchema,
   RoutingPolicyEnum,
+  VerifyEmailInputSchema,
 } from '../../../shared/schemas.ts';
+import { isSupportedLanguageCode } from '../../../shared/languages.ts';
 import {
   AIWorkflowRecord,
   AnalysisStreamEvent,
@@ -23,15 +29,20 @@ import {
   ContractCategory,
   DocumentRecord,
   ExecutionType,
+  isModelRoutableStatus,
+  ProviderHealthStatus,
   ProviderId,
   RiskCategory,
   RiskSeverity,
   RoutingPolicy,
   SelectionMode,
+  SupportedLanguageCode,
 } from '../../../shared/types.ts';
 import {
   buildClauseAwareChunks,
   computeSha256,
+  detectDocumentCategory,
+  detectPlaceholdersAndCompleteness,
   DocumentProcessingError,
   extractDocumentText,
   paginateTextByLength,
@@ -44,31 +55,71 @@ import { ContractOrchestrator } from '../ai/orchestration/ContractOrchestrator.t
 import { PromptRegistry } from '../ai/prompts/PromptRegistry.ts';
 import { ModelRegistry } from '../ai/registry/ModelRegistry.ts';
 import {
-  FIXED_ROUTING_MODELS,
-  INDEPENDENT_VERIFICATION_MODEL,
   ModelRouter,
   ROUTING_POLICY_VERSION,
   getMutualFallbackTarget,
 } from '../ai/routing/ModelRouter.ts';
+import { normalizeGeminiModelId } from '../ai/providers/GeminiProvider.ts';
+import { normalizeGroqModelId } from '../ai/providers/GroqProvider.ts';
+import {
+  getActiveGeminiModel,
+  getActiveGroqModel,
+  getActiveOllamaModel,
+  getFixedRoutingModels,
+  getIndependentVerificationModel,
+  setRuntimePricingEntry,
+} from '../ai/usage/pricingConfig.ts';
 import { PreRoutingEngine } from '../ai/routing/PreRoutingEngine.ts';
 import { VerificationEngine } from '../ai/verification/VerificationEngine.ts';
 import { BusinessRuleEngine } from '../business-rules/BusinessRuleEngine.ts';
 import { env, getProviderConfigStatus } from '../config/env.ts';
 import { db } from '../db/store.ts';
 import {
+  hasPermission,
+  isGlobalAdmin,
+  isOrgWideReader,
+  matchesPortalRole,
+  toCanonicalRole,
+  toThreeAppRole,
+} from '../../../shared/rbac.ts';
+import {
   AuthenticatedRequest,
+  canViewOrganizationResource,
   clearAuthCookie,
   requireAuth,
+  requirePermission,
   setAuthCookie,
   signAuthToken,
   toUserDTO,
 } from '../security/authMiddleware.ts';
 import { recordAuditLog } from '../services/auditService.ts';
+import {
+  assertCanRunAnalysis,
+  assertCanUploadDocument,
+  assertFeatureAllowed,
+} from '../services/entitlementService.ts';
 import { EvaluationRunner } from '../services/EvaluationRunner.ts';
+import { detectLanguageDeterministic } from '../services/nlpBridgeService.ts';
+import { indexContractForRag } from '../services/ragAssistantService.ts';
 import { ReportGenerator, ReportType } from '../services/ReportGenerator.ts';
+import { compareContractsOrVersions } from '../services/contractComparisonService.ts';
+import {
+  formatUsageCsv,
+  queryUsageAnalytics,
+  UsageAccessError,
+  UsageScope,
+} from '../services/usageAnalyticsService.ts';
 import { logger } from '../utils/logger.ts';
+import { adminAndAccountRouter } from './adminAndAccountRouter.ts';
+import { assistantRouter } from './assistantRouter.ts';
+import { billingRouter } from './billingRouter.ts';
+import { nlpLanguageRouter } from './nlpLanguageRouter.ts';
 
 export const apiRouter = express.Router();
+apiRouter.use(nlpLanguageRouter);
+apiRouter.use(assistantRouter);
+apiRouter.use(adminAndAccountRouter);
+apiRouter.use(billingRouter);
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -85,6 +136,31 @@ const analysisLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: 'Analysis rate limit reached. Please wait a moment.' },
 });
+
+const passwordResetTokens = new Map<
+  string,
+  { userId: string; email: string; expiresAt: number }
+>();
+
+const emailVerificationTokens = new Map<
+  string,
+  { userId: string; email: string; expiresAt: number }
+>();
+
+async function canAccessAnalysisResource(
+  user: AuthenticatedRequest['user'],
+  analysis: ContractAnalysisRecord
+): Promise<boolean> {
+  if (!user) return false;
+  if (analysis.organizationId) {
+    return canViewOrganizationResource(user, analysis);
+  }
+  const doc = await db.findById('documents', analysis.documentId);
+  return canViewOrganizationResource(user, {
+    ownerId: analysis.ownerId,
+    organizationId: doc?.organizationId || 'org-default',
+  });
+}
 
 // Ensure upload directory exists
 if (!fs.existsSync(env.UPLOAD_DIR_ABS)) {
@@ -109,8 +185,8 @@ const upload = multer({
   },
   fileFilter: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (!['.pdf', '.docx', '.txt'].includes(ext)) {
-      return cb(new Error('Only .pdf, .docx, and .txt files are allowed.'));
+    if (!['.pdf', '.docx', '.doc', '.txt'].includes(ext)) {
+      return cb(new Error('Only .pdf, .docx, .doc, and .txt files are allowed.'));
     }
     cb(null, true);
   },
@@ -123,9 +199,50 @@ apiRouter.get('/health', async (_req, res) => {
   res.json({
     status: 'ok',
     service: 'ContractGuardAI',
+    uptimeSeconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
     database: dbStatus,
     providers,
+  });
+});
+
+apiRouter.get('/health/live', (_req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    live: true,
+    service: 'ContractGuardAI',
+    uptimeSeconds: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+  });
+});
+
+apiRouter.get('/health/ready', (_req, res) => {
+  const dbStatus = db.getDatabaseStatus();
+  const providers = getProviderConfigStatus();
+  const configuredProviders = Object.entries(providers)
+    .filter(([, v]) => v)
+    .map(([k]) => k);
+  const mongoDisconnectedInMongoMode =
+    dbStatus.mode === 'mongodb' && dbStatus.mongodbStatus !== 'CONNECTED';
+
+  if (mongoDisconnectedInMongoMode) {
+    return res.status(503).json({
+      ready: false,
+      status: 'not_ready',
+      databaseMode: dbStatus.mode,
+      mongodbStatus: dbStatus.mongodbStatus,
+      configuredProviders,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  return res.status(200).json({
+    ready: true,
+    status: 'ready',
+    databaseMode: dbStatus.mode,
+    mongodbStatus: dbStatus.mongodbStatus,
+    configuredProviders,
+    timestamp: new Date().toISOString(),
   });
 });
 
@@ -146,14 +263,23 @@ apiRouter.get('/ready', async (_req, res) => {
 apiRouter.post('/auth/register', authLimiter, async (req, res) => {
   const parsed = RegisterInputSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Validation failed', details: parsed.error.flatten().fieldErrors });
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Validation failed', details: parsed.error.flatten().fieldErrors });
   }
 
   const email = parsed.data.email.toLowerCase();
   const existing = await db.findOne('users', (u) => u.email === email);
   if (existing) {
-    return res.status(409).json({ error: 'An account with this email already exists' });
+    return res.status(409).json({ errorCode: 'EMAIL_EXISTS', error: 'An account with this email already exists' });
   }
+
+  const requestedUiLanguage =
+    parsed.data.uiLanguage && isSupportedLanguageCode(parsed.data.uiLanguage)
+      ? (parsed.data.uiLanguage as SupportedLanguageCode)
+      : 'en';
+
+  const rawVerifyToken = crypto.randomBytes(24).toString('hex');
+  const verifyTokenHash = computeSha256(Buffer.from(rawVerifyToken, 'utf8'));
+  const sentAt = new Date().toISOString();
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 10);
   // Public registration strictly creates USER role only
@@ -162,14 +288,55 @@ apiRouter.post('/auth/register', authLimiter, async (req, res) => {
     email,
     passwordHash,
     role: 'USER',
+    organizationId: 'org-default',
+    organizationName: 'ContractGuard Enterprise',
+    status: 'ACTIVE',
     themePreference: 'system',
+    uiLanguage: requestedUiLanguage,
+    contractAnalysisLanguage: 'auto',
+    assistantResponseLanguage: 'auto',
+    appearanceDensity: 'comfortable',
+    fontSize: 'md',
+    accentColor: 'teal',
+    sidebarCollapsed: false,
+    aiDetailLevel: 'standard',
+    analysisDepth: 'balanced',
+    autoVerification: true,
+    retentionDays: 365,
     notificationsEnabled: true,
     defaultRoutingPolicy: env.DEFAULT_ROUTING_POLICY,
     defaultAiMode: env.DEFAULT_AI_MODE,
     monthlyBudgetUsd: env.DEFAULT_MONTHLY_AI_BUDGET,
+    emailVerified: false,
+    emailVerificationSentAt: sentAt,
+    emailVerificationTokenHash: verifyTokenHash,
+    emailVerificationExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
   });
 
-  const token = signAuthToken(user);
+  emailVerificationTokens.set(verifyTokenHash, {
+    userId: user.id,
+    email: user.email,
+    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+  });
+
+  const session = await db.insert('userSessions', {
+    userId: user.id,
+    userAgent: String(req.headers['user-agent'] || 'Web Client').slice(0, 180),
+    ipAddress: String(req.ip || ''),
+    lastActiveAt: new Date().toISOString(),
+    revoked: false,
+  });
+
+  await db.insert('loginHistory', {
+    userId: user.id,
+    email: user.email,
+    status: 'SUCCESS',
+    ipAddress: String(req.ip || ''),
+    userAgent: String(req.headers['user-agent'] || 'Web Client').slice(0, 180),
+    reason: 'Account registered',
+  });
+
+  const token = signAuthToken(user, session.id);
   setAuthCookie(req, res, token);
   await recordAuditLog({
     actor: toUserDTO(user),
@@ -181,18 +348,33 @@ apiRouter.post('/auth/register', authLimiter, async (req, res) => {
     ipAddress: req.ip,
   });
 
-  res.status(201).json({ user: toUserDTO(user), token });
+  const testVerificationToken =
+    process.env.NODE_ENV === 'test' || process.env.VITEST === 'true' ? rawVerifyToken : undefined;
+
+  res.status(201).json({
+    user: toUserDTO(user),
+    token,
+    ...(testVerificationToken ? { testVerificationToken } : {}),
+  });
 });
 
 apiRouter.post('/auth/login', authLimiter, async (req, res) => {
   const parsed = LoginInputSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Valid email and password are required' });
+    return res.status(400).json({ errorCode: 'INVALID_CREDENTIALS_INPUT', error: 'Valid email and password are required' });
   }
 
   const email = parsed.data.email.toLowerCase();
   const user = await db.findOne('users', (u) => u.email === email);
   if (!user) {
+    await db.insert('loginHistory', {
+      userId: null,
+      email,
+      status: 'FAILED',
+      ipAddress: String(req.ip || ''),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
+      reason: 'Account not found',
+    });
     await recordAuditLog({
       action: 'AUTH_LOGIN_FAILED',
       resourceType: 'User',
@@ -200,11 +382,23 @@ apiRouter.post('/auth/login', authLimiter, async (req, res) => {
       details: `Failed login attempt for ${email}`,
       ipAddress: req.ip,
     });
-    return res.status(401).json({ error: 'Invalid email or password' });
+    return res.status(401).json({ errorCode: 'INVALID_CREDENTIALS', error: 'Invalid email or password' });
+  }
+
+  if (user.status === 'SUSPENDED') {
+    return res.status(403).json({ errorCode: 'ACCOUNT_SUSPENDED', error: 'Account has been suspended by an administrator.' });
   }
 
   const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
   if (!valid) {
+    await db.insert('loginHistory', {
+      userId: user.id,
+      email,
+      status: 'FAILED',
+      ipAddress: String(req.ip || ''),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
+      reason: 'Invalid password',
+    });
     await recordAuditLog({
       actor: toUserDTO(user),
       action: 'AUTH_LOGIN_FAILED',
@@ -214,10 +408,56 @@ apiRouter.post('/auth/login', authLimiter, async (req, res) => {
       details: 'Invalid password',
       ipAddress: req.ip,
     });
-    return res.status(401).json({ error: 'Invalid email or password' });
+    return res.status(401).json({ errorCode: 'INVALID_CREDENTIALS', error: 'Invalid email or password' });
   }
 
-  const token = signAuthToken(user);
+  const expectedRole = typeof req.body?.expectedRole === 'string' ? req.body.expectedRole.trim() : undefined;
+  if (expectedRole && !matchesPortalRole(user.role, expectedRole)) {
+    const portalRole = toThreeAppRole(expectedRole);
+    const assignedRole = toThreeAppRole(user.role);
+    await db.insert('loginHistory', {
+      userId: user.id,
+      email: user.email,
+      status: 'FAILED',
+      ipAddress: String(req.ip || ''),
+      userAgent: String(req.headers['user-agent'] || '').slice(0, 180),
+      reason: `Role mismatch: Portal=${portalRole}, Assigned=${assignedRole}`,
+    });
+    await recordAuditLog({
+      actor: toUserDTO(user),
+      action: 'AUTH_LOGIN_FAILED',
+      resourceType: 'User',
+      resourceId: user.id,
+      status: 'DENIED',
+      details: `Role mismatch attempted at ${portalRole} portal with account role ${assignedRole}`,
+      ipAddress: req.ip,
+    });
+    return res.status(403).json({
+      errorCode: 'ROLE_MISMATCH',
+      error: `Access denied. This login portal is strictly reserved for ${portalRole.replace('_', ' ')} accounts. Your account is registered as ${assignedRole.replace('_', ' ')}.`,
+      expectedRole: portalRole,
+      assignedRole,
+    });
+  }
+
+  const session = await db.insert('userSessions', {
+    userId: user.id,
+    userAgent: String(req.headers['user-agent'] || 'Web Client').slice(0, 180),
+    ipAddress: String(req.ip || ''),
+    lastActiveAt: new Date().toISOString(),
+    revoked: false,
+  });
+
+  await db.insert('loginHistory', {
+    userId: user.id,
+    email: user.email,
+    status: 'SUCCESS',
+    ipAddress: String(req.ip || ''),
+    userAgent: String(req.headers['user-agent'] || 'Web Client').slice(0, 180),
+    reason: 'Authenticated sign-in',
+  });
+
+  const token = signAuthToken(user, session.id);
   setAuthCookie(req, res, token);
   await recordAuditLog({
     actor: toUserDTO(user),
@@ -240,18 +480,93 @@ apiRouter.post('/auth/logout', (req: AuthenticatedRequest, res) => {
 apiRouter.post('/auth/forgot-password', authLimiter, async (req, res) => {
   const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
   if (!email) {
-    return res.status(400).json({ error: 'Email is required' });
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Email is required' });
   }
+
+  const user = await db.findOne('users', (u) => u.email === email);
+  let testResetToken: string | undefined;
+  if (user && user.status !== 'SUSPENDED') {
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const tokenHash = computeSha256(Buffer.from(rawToken, 'utf8'));
+    passwordResetTokens.set(tokenHash, {
+      userId: user.id,
+      email: user.email,
+      expiresAt: Date.now() + 15 * 60 * 1000,
+    });
+    if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
+      testResetToken = rawToken;
+    }
+  }
+
   await recordAuditLog({
-    actor: null,
+    actor: user ? toUserDTO(user) : null,
     action: 'PASSWORD_RESET_REQUESTED',
     resourceType: 'User',
+    resourceId: user?.id,
     status: 'SUCCESS',
     details: `Password reset inquiry logged for ${email}.`,
     ipAddress: req.ip,
   });
+
   res.json({
+    ok: true,
+    messageCode: 'PASSWORD_RESET_REQUESTED',
     message: 'If an account exists for that email, your password reset request has been logged.',
+    ...(testResetToken ? { testResetToken } : {}),
+  });
+});
+
+apiRouter.post('/auth/reset-password', authLimiter, async (req, res) => {
+  const parsed = ResetPasswordInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({
+      errorCode: 'VALIDATION_FAILED',
+      error: 'Valid email, reset token, and new password (min 8 chars) are required.',
+      details: parsed.error.flatten().fieldErrors,
+    });
+  }
+
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
+  const tokenHash = computeSha256(Buffer.from(parsed.data.resetToken.trim(), 'utf8'));
+  const entry = passwordResetTokens.get(tokenHash);
+  if (!entry || entry.email !== normalizedEmail || entry.expiresAt < Date.now()) {
+    passwordResetTokens.delete(tokenHash);
+    return res.status(400).json({
+      errorCode: 'INVALID_OR_EXPIRED_RESET_TOKEN',
+      error: 'Password reset token is invalid or has expired.',
+    });
+  }
+
+  const user = await db.findById('users', entry.userId);
+  if (!user || user.status === 'SUSPENDED') {
+    passwordResetTokens.delete(tokenHash);
+    return res.status(400).json({
+      errorCode: 'INVALID_OR_EXPIRED_RESET_TOKEN',
+      error: 'Account unavailable for password reset.',
+    });
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
+  await db.updateById('users', user.id, { passwordHash });
+  passwordResetTokens.delete(tokenHash);
+
+  const sessions = await db.findAll('userSessions', (s) => s.userId === user.id && !s.revoked);
+  await Promise.all(sessions.map((s) => db.updateById('userSessions', s.id, { revoked: true })));
+
+  await recordAuditLog({
+    actor: toUserDTO(user),
+    action: 'PASSWORD_RESET_COMPLETED',
+    resourceType: 'User',
+    resourceId: user.id,
+    status: 'SUCCESS',
+    details: `Password reset completed for ${user.email}`,
+    ipAddress: req.ip,
+  });
+
+  res.json({
+    ok: true,
+    messageCode: 'PASSWORD_RESET_COMPLETED',
+    message: 'Password updated successfully. You may now sign in with your new password.',
   });
 });
 
@@ -259,6 +574,126 @@ apiRouter.get('/auth/me', requireAuth, async (req: AuthenticatedRequest, res) =>
   const stored = await db.findById('users', req.user!.id);
   const token = stored ? signAuthToken(stored) : undefined;
   res.json({ user: req.user, token });
+});
+
+apiRouter.post('/auth/resend-verification', authLimiter, async (req: AuthenticatedRequest, res) => {
+  const parsed = ResendVerificationInputSchema.safeParse(req.body || {});
+  if (!parsed.success) {
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Invalid verification request' });
+  }
+
+  let targetEmail = parsed.data.email?.trim().toLowerCase() || '';
+  if (!targetEmail) {
+    // Allow logged-in users calling without email in body if cookie/bearer header is present
+    const authHeader = req.headers.authorization;
+    if (authHeader?.startsWith('Bearer ')) {
+      try {
+        const jwtLib = await import('jsonwebtoken');
+        const decoded = jwtLib.default.verify(authHeader.slice(7).trim(), env.JWT_SECRET) as { sub: string };
+        const found = await db.findById('users', decoded.sub);
+        if (found) targetEmail = found.email;
+      } catch {
+        // ignore invalid token here
+      }
+    }
+  }
+
+  if (!targetEmail) {
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Email address is required.' });
+  }
+
+  const user = await db.findOne('users', (u) => u.email === targetEmail);
+  let testVerificationToken: string | undefined;
+
+  if (user && user.status !== 'SUSPENDED') {
+    const rawToken = crypto.randomBytes(24).toString('hex');
+    const tokenHash = computeSha256(Buffer.from(rawToken, 'utf8'));
+    const expiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    emailVerificationTokens.set(tokenHash, {
+      userId: user.id,
+      email: user.email,
+      expiresAt,
+    });
+    await db.updateById('users', user.id, {
+      emailVerificationSentAt: new Date().toISOString(),
+      emailVerificationTokenHash: tokenHash,
+      emailVerificationExpiresAt: new Date(expiresAt).toISOString(),
+    });
+    if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') {
+      testVerificationToken = rawToken;
+    }
+
+    await recordAuditLog({
+      actor: toUserDTO(user),
+      action: 'EMAIL_VERIFICATION_SENT',
+      resourceType: 'User',
+      resourceId: user.id,
+      status: 'SUCCESS',
+      details: `Issued email verification token for ${user.email}`,
+      ipAddress: req.ip,
+    });
+  }
+
+  res.json({
+    ok: true,
+    messageCode: 'VERIFICATION_SENT',
+    message: 'If the account exists, a verification link has been issued.',
+    ...(testVerificationToken ? { testVerificationToken } : {}),
+  });
+});
+
+apiRouter.post('/auth/verify-email', authLimiter, async (req, res) => {
+  const parsed = VerifyEmailInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Valid verification token is required.' });
+  }
+
+  const tokenHash = computeSha256(Buffer.from(parsed.data.token.trim(), 'utf8'));
+  const memEntry = emailVerificationTokens.get(tokenHash);
+  const normalizedEmail = parsed.data.email?.trim().toLowerCase();
+
+  let user = memEntry ? await db.findById('users', memEntry.userId) : null;
+  if (!user) {
+    user = await db.findOne(
+      'users',
+      (u) =>
+        u.emailVerificationTokenHash === tokenHash &&
+        (!normalizedEmail || u.email === normalizedEmail)
+    );
+  }
+
+  const expiresMs = memEntry?.expiresAt ?? (user?.emailVerificationExpiresAt ? new Date(user.emailVerificationExpiresAt).getTime() : 0);
+  if (!user || (normalizedEmail && user.email !== normalizedEmail) || (expiresMs && expiresMs < Date.now())) {
+    emailVerificationTokens.delete(tokenHash);
+    return res.status(400).json({
+      errorCode: 'INVALID_OR_EXPIRED_VERIFICATION_TOKEN',
+      error: 'Email verification token is invalid or has expired.',
+    });
+  }
+
+  const updated = await db.updateById('users', user.id, {
+    emailVerified: true,
+    emailVerificationTokenHash: null,
+    emailVerificationExpiresAt: null,
+  });
+  emailVerificationTokens.delete(tokenHash);
+
+  await recordAuditLog({
+    actor: toUserDTO(updated!),
+    action: 'EMAIL_VERIFIED',
+    resourceType: 'User',
+    resourceId: user.id,
+    status: 'SUCCESS',
+    details: `Email verified for ${user.email}`,
+    ipAddress: req.ip,
+  });
+
+  res.json({
+    ok: true,
+    user: toUserDTO(updated!),
+    messageCode: 'EMAIL_VERIFIED',
+    message: 'Email address verified successfully.',
+  });
 });
 
 // ==================== USERS ====================
@@ -282,6 +717,17 @@ apiRouter.patch('/users/:id', requireAuth, async (req: AuthenticatedRequest, res
   const patchSchema = z.object({
     name: z.string().trim().min(2).max(80).optional(),
     themePreference: z.enum(['light', 'dark', 'system']).optional(),
+    uiLanguage: z.string().min(2).max(10).optional(),
+    contractAnalysisLanguage: z.string().min(2).max(10).optional(),
+    assistantResponseLanguage: z.string().min(2).max(10).optional(),
+    appearanceDensity: z.enum(['comfortable', 'compact']).optional(),
+    fontSize: z.enum(['sm', 'md', 'lg']).optional(),
+    accentColor: z.enum(['teal', 'navy', 'emerald', 'indigo']).optional(),
+    sidebarCollapsed: z.boolean().optional(),
+    aiDetailLevel: z.enum(['concise', 'standard', 'comprehensive']).optional(),
+    analysisDepth: z.enum(['fast', 'balanced', 'deep']).optional(),
+    autoVerification: z.boolean().optional(),
+    retentionDays: z.number().int().min(7).max(3650).optional(),
     notificationsEnabled: z.boolean().optional(),
     defaultRoutingPolicy: RoutingPolicyEnum.optional(),
     defaultAiMode: z.enum(['auto', 'manual']).optional(),
@@ -298,6 +744,29 @@ apiRouter.patch('/users/:id', requireAuth, async (req: AuthenticatedRequest, res
   const updates: Record<string, unknown> = {};
   if (parsed.data.name) updates.name = parsed.data.name;
   if (parsed.data.themePreference) updates.themePreference = parsed.data.themePreference;
+  if (parsed.data.uiLanguage && isSupportedLanguageCode(parsed.data.uiLanguage)) {
+    updates.uiLanguage = parsed.data.uiLanguage;
+  }
+  if (
+    parsed.data.contractAnalysisLanguage &&
+    (parsed.data.contractAnalysisLanguage === 'auto' || isSupportedLanguageCode(parsed.data.contractAnalysisLanguage))
+  ) {
+    updates.contractAnalysisLanguage = parsed.data.contractAnalysisLanguage;
+  }
+  if (
+    parsed.data.assistantResponseLanguage &&
+    (parsed.data.assistantResponseLanguage === 'auto' || isSupportedLanguageCode(parsed.data.assistantResponseLanguage))
+  ) {
+    updates.assistantResponseLanguage = parsed.data.assistantResponseLanguage;
+  }
+  if (parsed.data.appearanceDensity) updates.appearanceDensity = parsed.data.appearanceDensity;
+  if (parsed.data.fontSize) updates.fontSize = parsed.data.fontSize;
+  if (parsed.data.accentColor) updates.accentColor = parsed.data.accentColor;
+  if (typeof parsed.data.sidebarCollapsed === 'boolean') updates.sidebarCollapsed = parsed.data.sidebarCollapsed;
+  if (parsed.data.aiDetailLevel) updates.aiDetailLevel = parsed.data.aiDetailLevel;
+  if (parsed.data.analysisDepth) updates.analysisDepth = parsed.data.analysisDepth;
+  if (typeof parsed.data.autoVerification === 'boolean') updates.autoVerification = parsed.data.autoVerification;
+  if (parsed.data.retentionDays !== undefined) updates.retentionDays = parsed.data.retentionDays;
   if (typeof parsed.data.notificationsEnabled === 'boolean') {
     updates.notificationsEnabled = parsed.data.notificationsEnabled;
   }
@@ -310,11 +779,11 @@ apiRouter.patch('/users/:id', requireAuth, async (req: AuthenticatedRequest, res
 
   if (parsed.data.newPassword) {
     if (!parsed.data.currentPassword) {
-      return res.status(400).json({ error: 'Current password is required to set a new password' });
+      return res.status(400).json({ errorCode: 'CURRENT_PASSWORD_REQUIRED', error: 'Current password is required to set a new password' });
     }
     const ok = await bcrypt.compare(parsed.data.currentPassword, target.passwordHash);
     if (!ok) {
-      return res.status(400).json({ error: 'Current password is incorrect' });
+      return res.status(400).json({ errorCode: 'CURRENT_PASSWORD_INCORRECT', error: 'Current password is incorrect' });
     }
     updates.passwordHash = await bcrypt.hash(parsed.data.newPassword, 10);
   }
@@ -334,7 +803,7 @@ apiRouter.patch('/users/:id', requireAuth, async (req: AuthenticatedRequest, res
 });
 
 // ==================== DOCUMENTS ====================
-apiRouter.post('/documents/upload', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+const uploadDocumentHandler = (req: AuthenticatedRequest, res: Response) => {
   upload.single('file')(req, res, async (uploadErr) => {
     if (uploadErr) {
       return res.status(400).json({ error: uploadErr.message || 'File upload failed' });
@@ -345,10 +814,21 @@ apiRouter.post('/documents/upload', requireAuth, (req: AuthenticatedRequest, res
 
     const filePath = req.file.path;
     try {
+      const uploadEntitlement = await assertCanUploadDocument(req.user!, req.file.size);
+      if (!uploadEntitlement.allowed) {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+        return res.status(uploadEntitlement.status || 402).json({
+          errorCode: uploadEntitlement.errorCode,
+          error: uploadEntitlement.error,
+          upgradeRequired: true,
+          entitlements: uploadEntitlement.entitlements,
+        });
+      }
+
       const extRaw = path.extname(req.file.originalname).toLowerCase().slice(1);
-      if (extRaw !== 'pdf' && extRaw !== 'docx' && extRaw !== 'txt') {
+      if (extRaw !== 'pdf' && extRaw !== 'docx' && extRaw !== 'doc' && extRaw !== 'txt') {
         fs.unlinkSync(filePath);
-        return res.status(400).json({ error: 'Unsupported file extension. Only PDF, DOCX, and TXT are supported.' });
+        return res.status(400).json({ error: 'Unsupported file extension. Only PDF, DOCX, DOC, and TXT are supported.' });
       }
 
       const buffer = fs.readFileSync(filePath);
@@ -366,24 +846,36 @@ apiRouter.post('/documents/upload', requireAuth, (req: AuthenticatedRequest, res
         return res.status(400).json({ error: sigCheck.reason });
       }
 
-      const catCheck = ContractCategoryEnum.safeParse(req.body?.category || 'Other');
-      const category = catCheck.success ? catCheck.data : 'Other';
-
       const sha256 = computeSha256(buffer);
+      const duplicateDoc = await db.findOne(
+        'documents',
+        (d) => d.sha256 === sha256 && canViewOrganizationResource(req.user!, d)
+      );
+
       const { text, pages } = await extractDocumentText(filePath, extRaw);
-      if (!text || text.trim().length < 20) {
+      if (!text || text.trim().length < 8) {
         fs.unlinkSync(filePath);
         return res.status(400).json({
-          error: 'Could not extract sufficient readable text from the uploaded file. Ensure PDF/DOCX is not an empty scan.',
+          error: 'Could not extract sufficient readable text from the uploaded file. Ensure PDF/DOCX is not empty or an unscanned image.',
         });
       }
 
+      const rawCategoryInput = typeof req.body?.category === 'string' ? req.body.category.trim() : '';
+      const catCheck = ContractCategoryEnum.safeParse(rawCategoryInput);
+      const detectedType = detectDocumentCategory(text, req.file.originalname);
+      const category =
+        catCheck.success && rawCategoryInput !== 'Other'
+          ? catCheck.data
+          : detectedType.detectedCategory;
+
       const chunks = buildClauseAwareChunks(text, pages);
       const wordCount = text.split(/\s+/).filter(Boolean).length;
+      const langDet = detectLanguageDeterministic(text);
 
       const docRecord = await db.insert('documents', {
         ownerId: req.user!.id,
         ownerName: req.user!.name,
+        organizationId: req.user!.organizationId || 'org-default',
         originalName: path.basename(req.file.originalname),
         storedName: req.file.filename,
         mimeType: req.file.mimetype,
@@ -397,8 +889,29 @@ apiRouter.post('/documents/upload', requireAuth, (req: AuthenticatedRequest, res
         pages,
         chunks,
         wordCount,
+        primaryLanguage: langDet.primaryLanguage as any,
+        languageConfidence: langDet.confidence,
+        languageDistribution: langDet.secondaryLanguages,
+        isMixedLanguage: langDet.isMixedLanguage,
+        ocrUsed: false,
+        currentVersion: 1,
+        duplicateOfDocumentId: duplicateDoc?.id || null,
         status: 'UPLOADED',
       });
+
+      await db.insert('contractVersions', {
+        contractId: docRecord.id,
+        ownerId: req.user!.id,
+        versionNumber: 1,
+        sha256,
+        originalName: docRecord.originalName,
+        wordCount,
+        pageCount: pages.length,
+        changeNote: 'Initial uploaded contract version',
+        extractedText: text,
+      });
+
+      await indexContractForRag(docRecord).catch(() => {});
 
       await recordAuditLog({
         actor: req.user!,
@@ -406,11 +919,15 @@ apiRouter.post('/documents/upload', requireAuth, (req: AuthenticatedRequest, res
         resourceType: 'Document',
         resourceId: docRecord.id,
         status: 'SUCCESS',
-        details: `Uploaded ${docRecord.originalName} (${docRecord.sizeBytes} bytes, ${docRecord.pageCount} pages, ${docRecord.chunks.length} chunks)`,
+        details: `Uploaded ${docRecord.originalName} (${docRecord.sizeBytes} bytes, ${docRecord.pageCount} pages, lang ${langDet.primaryLanguage})`,
         ipAddress: req.ip,
       });
 
-      return res.status(201).json({ document: docRecord });
+      return res.status(201).json({
+        document: docRecord,
+        duplicateDetected: Boolean(duplicateDoc),
+        duplicateOfDocumentId: duplicateDoc?.id || null,
+      });
     } catch (err) {
       if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
       const errMsg = err instanceof Error ? err.message : 'unknown';
@@ -423,7 +940,10 @@ apiRouter.post('/documents/upload', requireAuth, (req: AuthenticatedRequest, res
       });
     }
   });
-});
+};
+
+apiRouter.post('/documents/upload', requireAuth, requirePermission('contracts:upload'), uploadDocumentHandler);
+apiRouter.post('/contracts/upload', requireAuth, requirePermission('contracts:upload'), uploadDocumentHandler);
 
 async function createDocumentFromRawText(params: {
   req: AuthenticatedRequest;
@@ -439,7 +959,7 @@ async function createDocumentFromRawText(params: {
   if (normalizedText.length < 20) {
     return {
       status: 400,
-      error: 'Contract text must contain at least 20 characters.',
+      error: 'Contract text must contain at least 20 readable characters.',
     };
   }
 
@@ -459,15 +979,21 @@ async function createDocumentFromRawText(params: {
   const buffer = Buffer.from(normalizedText, 'utf-8');
   fs.writeFileSync(destPath, buffer);
 
-  const category = params.category || 'Other';
+  const detectedType = detectDocumentCategory(normalizedText, originalName);
+  const category =
+    params.category && params.category !== 'Other'
+      ? params.category
+      : detectedType.detectedCategory;
   const sha256 = computeSha256(buffer);
   const pages = paginateTextByLength(normalizedText, 2800);
   const chunks = buildClauseAwareChunks(normalizedText, pages);
   const wordCount = normalizedText.split(/\s+/).filter(Boolean).length;
+  const langDet = detectLanguageDeterministic(normalizedText);
 
   const docRecord = await db.insert('documents', {
     ownerId: params.req.user!.id,
     ownerName: params.req.user!.name,
+    organizationId: params.req.user!.organizationId || 'org-default',
     originalName,
     storedName,
     mimeType: 'text/plain',
@@ -481,8 +1007,29 @@ async function createDocumentFromRawText(params: {
     pages,
     chunks,
     wordCount,
+    primaryLanguage: langDet.primaryLanguage as any,
+    languageConfidence: langDet.confidence,
+    languageDistribution: langDet.secondaryLanguages,
+    isMixedLanguage: langDet.isMixedLanguage,
+    ocrUsed: false,
+    currentVersion: 1,
+    duplicateOfDocumentId: null,
     status: 'UPLOADED',
   });
+
+  await db.insert('contractVersions', {
+    contractId: docRecord.id,
+    ownerId: params.req.user!.id,
+    versionNumber: 1,
+    sha256,
+    originalName: docRecord.originalName,
+    wordCount,
+    pageCount: pages.length,
+    changeNote: 'Initial text submission',
+    extractedText: normalizedText,
+  });
+
+  await indexContractForRag(docRecord).catch(() => {});
 
   await recordAuditLog({
     actor: params.req.user!,
@@ -490,14 +1037,14 @@ async function createDocumentFromRawText(params: {
     resourceType: 'Document',
     resourceId: docRecord.id,
     status: 'SUCCESS',
-    details: `Submitted text input ${docRecord.originalName} (${docRecord.sizeBytes} bytes, ${docRecord.pageCount} pages, ${docRecord.chunks.length} chunks)`,
+    details: `Submitted text input ${docRecord.originalName} (${docRecord.sizeBytes} bytes, lang ${langDet.primaryLanguage})`,
     ipAddress: params.req.ip,
   });
 
   return { document: docRecord };
 }
 
-apiRouter.post('/documents/text', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+const submitDocumentTextHandler = async (req: AuthenticatedRequest, res: Response) => {
   const schema = z.object({
     title: z.string().trim().max(120).optional(),
     text: z.string().max(2_000_000),
@@ -507,6 +1054,19 @@ apiRouter.post('/documents/text', requireAuth, async (req: AuthenticatedRequest,
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid text contract payload', details: parsed.error.flatten() });
+  }
+
+  const uploadEntitlement = await assertCanUploadDocument(
+    req.user!,
+    Buffer.byteLength(parsed.data.text, 'utf8')
+  );
+  if (!uploadEntitlement.allowed) {
+    return res.status(uploadEntitlement.status || 402).json({
+      errorCode: uploadEntitlement.errorCode,
+      error: uploadEntitlement.error,
+      upgradeRequired: true,
+      entitlements: uploadEntitlement.entitlements,
+    });
   }
 
   try {
@@ -525,12 +1085,13 @@ apiRouter.post('/documents/text', requireAuth, async (req: AuthenticatedRequest,
     logger.error('Text document submission error', { error: errMsg });
     return res.status(500).json({ error: `Failed to process contract text: ${errMsg}` });
   }
-});
+};
+
+apiRouter.post('/documents/text', requireAuth, requirePermission('contracts:upload'), submitDocumentTextHandler);
+apiRouter.post('/contracts/text', requireAuth, requirePermission('contracts:upload'), submitDocumentTextHandler);
 
 apiRouter.get('/documents', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const docs = await db.findAll('documents', (d) =>
-    req.user!.role === 'LEGAL_REVIEWER' ? true : d.ownerId === req.user!.id
-  );
+  const docs = await db.findAll('documents', (d) => canViewOrganizationResource(req.user!, d));
   // Strip heavy extractedText from list payload for fast responses
   const summaries = docs.map(({ extractedText: _t, pages: _p, ...rest }) => rest);
   res.json({ documents: summaries });
@@ -623,6 +1184,12 @@ const AnalysisRequestSchema = z
     async: z.boolean().optional(),
     budgetAuthorized: z.boolean().optional(),
     allowFallback: z.boolean().optional(),
+    analysisOutputLanguage: z
+      .string()
+      .refine((v) => v === 'auto' || isSupportedLanguageCode(v), {
+        message: 'Unsupported analysisOutputLanguage code',
+      })
+      .optional(),
     idempotencyKey: z.string().max(128).optional(),
     stream: z.boolean().optional(),
     streamTokens: z.boolean().optional(),
@@ -659,10 +1226,10 @@ function normalizeManualPrimary(manualPrimary?: {
   }
   const defaultModel =
     manualPrimary.provider === 'groq'
-      ? FIXED_ROUTING_MODELS.LOW.model
+      ? getActiveGroqModel()
       : manualPrimary.provider === 'gemini'
-        ? FIXED_ROUTING_MODELS.HIGH.model
-        : env.OLLAMA_MODEL;
+        ? getActiveGeminiModel()
+        : getActiveOllamaModel();
   return {
     value: {
       provider: manualPrimary.provider,
@@ -811,6 +1378,7 @@ async function handleAnalysisStreamRequest(
       executionPattern: parsedData.executionPattern as ExecutionType | undefined,
       manualPrimary: manualCheck.value,
       manualVerifier: parsedData.manualVerifier,
+      analysisOutputLanguage: parsedData.analysisOutputLanguage as 'auto' | SupportedLanguageCode | undefined,
       budgetAuthorized: parsedData.budgetAuthorized,
       allowFallback: parsedData.allowFallback,
       skipClarification: parsedData.skipClarification,
@@ -888,6 +1456,11 @@ apiRouter.post('/analysis/preview', requireAuth, async (req: AuthenticatedReques
     return res.status(400).json({ error: 'Provide at least 20 characters of contract text or a documentId.' });
   }
 
+  const detectedType = detectDocumentCategory(extractedText);
+  if (category === 'Other') {
+    category = detectedType.detectedCategory;
+  }
+
   const manualCheck = normalizeManualPrimary(parsed.data.manualPrimary);
   if (manualCheck.error) {
     return res.status(manualCheck.error.status).json({
@@ -904,6 +1477,11 @@ apiRouter.post('/analysis/preview', requireAuth, async (req: AuthenticatedReques
     aiGateway.getResolvedDefaultModels(),
     PreRoutingEngine.analyzeContract(extractedText, category),
   ]);
+  const completenessReport = detectPlaceholdersAndCompleteness(
+    extractedText,
+    category,
+    preRouting.crossClauseConflicts.length
+  );
   const models = await ModelRegistry.listModels(configuredMap, routingHealth, modelOverrides);
   const selection = ModelRouter.selectModelsForLevel({
     models,
@@ -918,8 +1496,12 @@ apiRouter.post('/analysis/preview', requireAuth, async (req: AuthenticatedReques
     manualPrimary: manualCheck.value,
   });
 
+  const verifierSpec = getIndependentVerificationModel();
+
   res.json({
     preRouting,
+    documentTypeDetected: detectedType,
+    completenessReport,
     routing: {
       routingMode: selection.routingMode,
       complexityScore: selection.complexityScore,
@@ -936,7 +1518,7 @@ apiRouter.post('/analysis/preview', requireAuth, async (req: AuthenticatedReques
       verifierModel:
         selection.verifier?.modelId ??
         modelOverrides.openrouter ??
-        INDEPENDENT_VERIFICATION_MODEL.model,
+        verifierSpec.model,
       verifierConfigured: configuredMap.openrouter,
       manualOverrideWarning: selection.manualOverrideWarning,
       selectionReason: selection.selectionReason,
@@ -950,6 +1532,15 @@ apiRouter.post('/analysis/stream', requireAuth, analysisLimiter, async (req: Aut
   const parsed = AnalysisRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid analysis request', details: parsed.error.flatten() });
+  }
+  const analysisEntitlement = await assertCanRunAnalysis(req.user!);
+  if (!analysisEntitlement.allowed) {
+    return res.status(analysisEntitlement.status || 402).json({
+      errorCode: analysisEntitlement.errorCode,
+      error: analysisEntitlement.error,
+      upgradeRequired: true,
+      entitlements: analysisEntitlement.entitlements,
+    });
   }
   const manualCheck = normalizeManualPrimary(parsed.data.manualPrimary);
   if (manualCheck.error) {
@@ -965,6 +1556,16 @@ apiRouter.post('/analysis', requireAuth, analysisLimiter, async (req: Authentica
   const parsed = AnalysisRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid analysis request', details: parsed.error.flatten() });
+  }
+
+  const analysisEntitlement = await assertCanRunAnalysis(req.user!);
+  if (!analysisEntitlement.allowed) {
+    return res.status(analysisEntitlement.status || 402).json({
+      errorCode: analysisEntitlement.errorCode,
+      error: analysisEntitlement.error,
+      upgradeRequired: true,
+      entitlements: analysisEntitlement.entitlements,
+    });
   }
 
   const manualCheck = normalizeManualPrimary(parsed.data.manualPrimary);
@@ -1009,6 +1610,7 @@ apiRouter.post('/analysis', requireAuth, analysisLimiter, async (req: Authentica
     executionPattern: parsed.data.executionPattern as ExecutionType | undefined,
     manualPrimary: manualCheck.value,
     manualVerifier: parsed.data.manualVerifier,
+    analysisOutputLanguage: parsed.data.analysisOutputLanguage as 'auto' | SupportedLanguageCode | undefined,
     budgetAuthorized: parsed.data.budgetAuthorized,
     allowFallback: parsed.data.allowFallback,
     skipClarification: parsed.data.skipClarification,
@@ -1036,16 +1638,21 @@ apiRouter.post('/analysis', requireAuth, analysisLimiter, async (req: Authentica
 });
 
 apiRouter.get('/analysis', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const analyses = await db.findAll('analyses', (a) =>
-    req.user!.role === 'LEGAL_REVIEWER' ? true : a.ownerId === req.user!.id
+  const [analyses, docs] = await Promise.all([db.findAll('analyses'), db.findAll('documents')]);
+  const docNameMap = new Map(docs.map((d) => [d.id, d.originalName]));
+  const docOrgMap = new Map(docs.map((d) => [d.id, d.organizationId || 'org-default']));
+
+  const visible = analyses.filter((a) =>
+    canViewOrganizationResource(req.user!, {
+      ownerId: a.ownerId,
+      organizationId: a.organizationId || docOrgMap.get(a.documentId) || 'org-default',
+    })
   );
-  const docs = await db.findAll('documents');
-  const docMap = new Map(docs.map((d) => [d.id, d.originalName]));
 
   res.json({
-    analyses: analyses.map((a) => ({
+    analyses: visible.map((a) => ({
       ...a,
-      documentName: docMap.get(a.documentId) || 'Contract Document',
+      documentName: docNameMap.get(a.documentId) || 'Contract Document',
     })),
   });
 });
@@ -1054,8 +1661,8 @@ apiRouter.get('/analysis/:id', requireAuth, async (req: AuthenticatedRequest, re
   const analysis = await db.findById('analyses', req.params.id);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const doc = await db.findById('documents', analysis.documentId);
@@ -1066,6 +1673,16 @@ apiRouter.get('/analysis/:id', requireAuth, async (req: AuthenticatedRequest, re
 });
 
 apiRouter.post('/analysis/:id/retry', requireAuth, analysisLimiter, async (req: AuthenticatedRequest, res) => {
+  const analysisEntitlement = await assertCanRunAnalysis(req.user!);
+  if (!analysisEntitlement.allowed) {
+    return res.status(analysisEntitlement.status || 402).json({
+      errorCode: analysisEntitlement.errorCode,
+      error: analysisEntitlement.error,
+      upgradeRequired: true,
+      entitlements: analysisEntitlement.entitlements,
+    });
+  }
+
   const previous = await db.findById('analyses', req.params.id);
   if (!previous) return res.status(404).json({ error: 'Analysis not found' });
 
@@ -1076,12 +1693,19 @@ apiRouter.post('/analysis/:id/retry', requireAuth, analysisLimiter, async (req: 
   if (!access.allowed) return res.status(403).json({ error: access.reason });
 
   const configured = aiGateway.getConfiguredMap();
+  const normalizedPreviousModel =
+    previous.primaryProvider === 'groq'
+      ? normalizeGroqModelId(previous.primaryModel)
+      : previous.primaryProvider === 'gemini'
+        ? normalizeGeminiModelId(previous.primaryModel)
+        : previous.primaryModel;
+
   const manualPrimary =
     previous.selectionMode === 'manual' &&
     previous.primaryProvider &&
-    previous.primaryModel &&
+    normalizedPreviousModel &&
     configured[previous.primaryProvider]
-      ? { provider: previous.primaryProvider, model: previous.primaryModel }
+      ? { provider: previous.primaryProvider, model: normalizedPreviousModel }
       : undefined;
 
   const result = await ContractOrchestrator.runAnalysis({
@@ -1090,6 +1714,7 @@ apiRouter.post('/analysis/:id/retry', requireAuth, analysisLimiter, async (req: 
     routingPolicy: previous.routingPolicy,
     selectionMode: manualPrimary ? 'manual' : 'auto',
     manualPrimary,
+    analysisOutputLanguage: previous.analysisOutputLanguage,
     budgetAuthorized: req.body?.budgetAuthorized === true,
     allowFallback:
       typeof req.body?.allowFallback === 'boolean' ? req.body.allowFallback : undefined,
@@ -1112,8 +1737,8 @@ apiRouter.get('/analysis/:id/workflow', requireAuth, async (req: AuthenticatedRe
   const analysis = await db.findById('analyses', req.params.id);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const workflow = await db.findById('workflows', analysis.workflowId);
@@ -1128,8 +1753,8 @@ apiRouter.get('/analysis/:id/stream', requireAuth, async (req: AuthenticatedRequ
   const analysis = await db.findById('analyses', req.params.id);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   setupSseHeaders(res);
@@ -1250,8 +1875,8 @@ apiRouter.post('/analysis/:id/clarify', requireAuth, analysisLimiter, async (req
   const analysis = await db.findById('analyses', req.params.id);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   if (analysis.status !== 'AWAITING_CLARIFICATION') {
@@ -1280,8 +1905,8 @@ apiRouter.post('/analysis/:id/clarify/stream', requireAuth, analysisLimiter, asy
   const analysis = await db.findById('analyses', req.params.id);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   if (analysis.status !== 'AWAITING_CLARIFICATION') {
@@ -1362,13 +1987,29 @@ apiRouter.post('/analysis/:id/clarify/stream', requireAuth, analysisLimiter, asy
 });
 
 // ==================== AI MODELS & ROUTING ====================
-apiRouter.get('/models', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const [routingHealth, modelOverrides, executions, comparisons] = await Promise.all([
+apiRouter.get('/models', requireAuth, requirePermission('models:read'), async (req: AuthenticatedRequest, res) => {
+  const [routingHealth, modelOverrides, rawExecutions, comparisons, allAnalyses, allDocs] = await Promise.all([
     aiGateway.getRoutingHealthMap(),
     aiGateway.getResolvedDefaultModels(),
     db.findAll('executions'),
     db.findAll('modelComparisons', (c) => c.userId === req.user!.id),
+    db.findAll('analyses'),
+    db.findAll('documents'),
   ]);
+  const docOrgById = new Map(allDocs.map((d) => [d.id, d.organizationId || 'org-default']));
+  const accessibleAnalysisIds = new Set(
+    allAnalyses
+      .filter((a) =>
+        canViewOrganizationResource(req.user!, {
+          ownerId: a.ownerId,
+          organizationId: a.organizationId || docOrgById.get(a.documentId) || 'org-default',
+        })
+      )
+      .map((a) => a.id)
+  );
+  const executions = rawExecutions.filter((e) =>
+    isGlobalAdmin(req.user!.role) ? true : Boolean(e.analysisId && accessibleAnalysisIds.has(e.analysisId))
+  );
   const models = await ModelRegistry.listModels(
     aiGateway.getConfiguredMap(),
     routingHealth,
@@ -1381,14 +2022,13 @@ apiRouter.get('/models', requireAuth, async (req: AuthenticatedRequest, res) => 
   });
 });
 
-apiRouter.get('/models/health', requireAuth, async (_req, res) => {
+apiRouter.get('/models/health', requireAuth, requirePermission('models:read'), async (_req, res) => {
   const [health, modelOverrides] = await Promise.all([
     aiGateway.checkAllProvidersHealth(),
     aiGateway.getResolvedDefaultModels(),
   ]);
-  const healthMap = Object.fromEntries(health.map((h) => [h.provider, h.status])) as Record<
-    ProviderId,
-    'READY' | 'NOT_CONFIGURED' | 'UNREACHABLE' | 'ERROR'
+  const healthMap = Object.fromEntries(health.map((h) => [h.provider, h.status])) as Partial<
+    Record<ProviderId, ProviderHealthStatus>
   >;
   const models = await ModelRegistry.listModels(
     aiGateway.getConfiguredMap(),
@@ -1398,9 +2038,62 @@ apiRouter.get('/models/health', requireAuth, async (_req, res) => {
   res.json({ providers: health, models });
 });
 
-apiRouter.post('/models/compare', requireAuth, async (req: AuthenticatedRequest, res) => {
+apiRouter.put(
+  '/models/pricing',
+  requireAuth,
+  requirePermission('models:manage'),
+  async (req: AuthenticatedRequest, res) => {
+    const parsed = PricingUpdateInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Invalid pricing payload', details: parsed.error.flatten() });
+    }
+
+    const { provider, modelId, inputCostPer1MTokensUsd, outputCostPer1MTokensUsd, notes } = parsed.data;
+    const isOllama = provider === 'ollama';
+    const existing = await db.findOne(
+      'pricingConfigs',
+      (p) => p.provider === provider && p.modelId === modelId
+    );
+    const pricingKnown =
+      isOllama || (inputCostPer1MTokensUsd !== null && outputCostPer1MTokensUsd !== null);
+
+    const payload = {
+      provider,
+      modelId,
+      displayName: existing?.displayName || modelId,
+      routingLevel: existing?.routingLevel ?? null,
+      pricingKnown,
+      inputCostPer1MTokensUsd: isOllama ? 0 : inputCostPer1MTokensUsd,
+      outputCostPer1MTokensUsd: isOllama ? 0 : outputCostPer1MTokensUsd,
+      notes: notes || (isOllama ? 'Local inference ($0)' : existing?.notes || 'Admin override'),
+      updatedBy: req.user!.id,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const saved = existing
+      ? await db.updateById('pricingConfigs', existing.id, payload)
+      : await db.insert('pricingConfigs', payload);
+
+    if (saved) setRuntimePricingEntry(saved);
+
+    await recordAuditLog({
+      actor: req.user!,
+      action: 'MODEL_PRICING_UPDATED',
+      resourceType: 'PricingModelConfig',
+      resourceId: saved?.id,
+      status: 'SUCCESS',
+      details: `Updated pricing for ${provider}:${modelId}`,
+      ipAddress: req.ip,
+    });
+
+    res.json({ pricing: saved });
+  }
+);
+
+apiRouter.post('/models/compare', requireAuth, requirePermission('models:read'), async (req: AuthenticatedRequest, res) => {
   const schema = z.object({
     clauseText: z.string().trim().min(20).max(8000),
+    contractId: z.string().trim().min(1).optional().nullable(),
     targets: z
       .array(
         z.object({
@@ -1417,6 +2110,28 @@ apiRouter.post('/models/compare', requireAuth, async (req: AuthenticatedRequest,
     return res.status(400).json({ error: 'Provide clauseText (20-8000 chars) and 1-4 target models.' });
   }
 
+  let resolvedContractId: string | null = parsed.data.contractId ?? null;
+  if (resolvedContractId) {
+    const doc = await db.findById('documents', resolvedContractId);
+    if (!doc) {
+      return res.status(404).json({ errorCode: 'CONTRACT_NOT_FOUND', error: 'Referenced contract not found.' });
+    }
+    const access = BusinessRuleEngine.canAccessDocument(req.user!, doc);
+    if (!access.allowed) {
+      return res.status(403).json({ errorCode: 'ACCESS_DENIED', error: access.reason });
+    }
+  }
+
+  const cmpEntitlement = await assertFeatureAllowed(req.user!, 'model_comparison');
+  if (!cmpEntitlement.allowed) {
+    return res.status(cmpEntitlement.status || 402).json({
+      errorCode: cmpEntitlement.errorCode,
+      error: cmpEntitlement.error,
+      upgradeRequired: true,
+      entitlements: cmpEntitlement.entitlements,
+    });
+  }
+
   const prompt = PromptRegistry.getPrompt('model_comparison');
   const wrapped = PromptRegistry.wrapUntrustedContract(
     parsed.data.clauseText,
@@ -1429,6 +2144,8 @@ apiRouter.post('/models/compare', requireAuth, async (req: AuthenticatedRequest,
       try {
         const resp = await aiGateway.execute({
           userId: req.user!.id,
+          organizationId: req.user!.organizationId || 'org-default',
+          contractId: resolvedContractId,
           provider: t.provider,
           model: t.model,
           systemInstruction: prompt.systemTemplate,
@@ -1479,13 +2196,21 @@ apiRouter.post('/models/compare', requireAuth, async (req: AuthenticatedRequest,
 
 apiRouter.get('/routing', requireAuth, async (req: AuthenticatedRequest, res) => {
   const sys = db.getSystemConfig();
-  const resolvedModels = await aiGateway.getResolvedDefaultModels();
+  const [resolvedModels, users, allDecisions] = await Promise.all([
+    aiGateway.getResolvedDefaultModels(),
+    db.findAll('users'),
+    db.findAll('routingDecisions'),
+  ]);
   const configuredMap = aiGateway.getConfiguredMap();
-  const recentDecisions = (
-    await db.findAll('routingDecisions', (d) =>
-      req.user!.role === 'LEGAL_REVIEWER' ? true : d.userId === req.user!.id
-    )
-  ).slice(0, 20);
+  const userOrgById = new Map(users.map((u) => [u.id, u.organizationId || 'org-default']));
+  const myOrg = req.user!.organizationId || 'org-default';
+  const recentDecisions = allDecisions
+    .filter((d) => {
+      if (isGlobalAdmin(req.user!.role)) return true;
+      if (isOrgWideReader(req.user!.role)) return userOrgById.get(d.userId) === myOrg;
+      return d.userId === req.user!.id;
+    })
+    .slice(0, 20);
 
   res.json({
     systemPolicy: sys.defaultRoutingPolicy,
@@ -1500,7 +2225,7 @@ apiRouter.get('/routing', requireAuth, async (req: AuthenticatedRequest, res) =>
       highMin: env.COMPLEXITY_LOW_MAX + 1,
     },
     fixedRouting: (['LOW', 'HIGH'] as const).map((level) => {
-      const spec = FIXED_ROUTING_MODELS[level];
+      const spec = getFixedRoutingModels()[level];
       const fallback = getMutualFallbackTarget(spec.provider);
       return {
         level,
@@ -1515,13 +2240,16 @@ apiRouter.get('/routing', requireAuth, async (req: AuthenticatedRequest, res) =>
         fallbackModel: resolvedModels[fallback.provider] || fallback.model,
       };
     }),
-    verificationModel: {
-      role: 'VERIFIER',
-      provider: INDEPENDENT_VERIFICATION_MODEL.provider,
-      modelId: resolvedModels.openrouter || INDEPENDENT_VERIFICATION_MODEL.model,
-      configured: configuredMap.openrouter,
-      label: INDEPENDENT_VERIFICATION_MODEL.label,
-    },
+    verificationModel: (() => {
+      const verifierSpec = getIndependentVerificationModel();
+      return {
+        role: 'VERIFIER',
+        provider: verifierSpec.provider,
+        modelId: resolvedModels.openrouter || verifierSpec.model,
+        configured: configuredMap.openrouter,
+        label: verifierSpec.label,
+      };
+    })(),
     recentDecisions,
   });
 });
@@ -1534,7 +2262,22 @@ apiRouter.put('/routing', requireAuth, async (req: AuthenticatedRequest, res) =>
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid routing preferences' });
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Invalid routing preferences' });
+  }
+
+  const canManageSystem =
+    hasPermission(req.user!.role, 'admin:system') ||
+    toCanonicalRole(req.user!.role) === 'ORG_ADMIN';
+  const currentSys = db.getSystemConfig();
+  if (
+    typeof parsed.data.fallbackEnabled === 'boolean' &&
+    parsed.data.fallbackEnabled !== currentSys.fallbackEnabled &&
+    !canManageSystem
+  ) {
+    return res.status(403).json({
+      errorCode: 'PERMISSION_DENIED',
+      error: 'Only administrators can modify system-wide fallback policy.',
+    });
   }
 
   await db.updateById('users', req.user!.id, {
@@ -1542,7 +2285,7 @@ apiRouter.put('/routing', requireAuth, async (req: AuthenticatedRequest, res) =>
     defaultAiMode: parsed.data.selectionMode as SelectionMode,
   });
 
-  if (typeof parsed.data.fallbackEnabled === 'boolean') {
+  if (canManageSystem && typeof parsed.data.fallbackEnabled === 'boolean') {
     db.updateSystemConfig({
       defaultRoutingPolicy: parsed.data.routingPolicy as RoutingPolicy,
       defaultAiMode: parsed.data.selectionMode as SelectionMode,
@@ -1561,8 +2304,8 @@ async function executeVerificationRerun(req: AuthenticatedRequest, analysisId: s
     return { status: 404 as const, body: { error: 'Analysis not found' } };
   }
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return { status: 403 as const, body: { error: 'Access denied' } };
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return { status: 403 as const, body: { errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' } };
   }
 
   if (analysis.status === 'FAILED') {
@@ -1591,7 +2334,7 @@ async function executeVerificationRerun(req: AuthenticatedRequest, analysisId: s
   const primaryModel =
     analysis.primaryModel ||
     models.find((m) => m.provider === primaryProvider)?.modelId ||
-    'gemini-4-hydrogen';
+    getActiveGeminiModel();
 
   const routing = ModelRouter.selectModels({
     models,
@@ -1605,8 +2348,7 @@ async function executeVerificationRerun(req: AuthenticatedRequest, analysisId: s
       (m) =>
         m.provider === 'openrouter' &&
         m.configured &&
-        m.availability !== 'UNREACHABLE' &&
-        m.availability !== 'ERROR' &&
+        isModelRoutableStatus(m.availability) &&
         m.provider !== primaryProvider
     ) || null;
 
@@ -1614,8 +2356,7 @@ async function executeVerificationRerun(req: AuthenticatedRequest, analysisId: s
     models.find(
       (m) =>
         m.configured &&
-        m.availability !== 'UNREACHABLE' &&
-        m.availability !== 'ERROR' &&
+        isModelRoutableStatus(m.availability) &&
         m.provider !== primaryProvider &&
         (!verifierCandidate || m.provider !== verifierCandidate.provider)
     ) ||
@@ -1740,8 +2481,8 @@ apiRouter.get('/verification/finding/:findingId', requireAuth, async (req: Authe
       : await db.findOne('analyses', (a) => a.findings.some((f) => f.findingId === req.params.findingId));
 
   if (!analysis) return res.status(404).json({ error: 'Finding or analysis not found' });
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const finding = analysis.findings.find((f) => f.findingId === req.params.findingId) || null;
@@ -1759,9 +2500,15 @@ apiRouter.post('/verification/:findingId/recheck', requireAuth, analysisLimiter,
       ipAddress: req.ip,
     });
     res.json(result);
-  } catch (err) {
+  } catch (err: any) {
     const msg = err instanceof Error ? err.message : 'Third-model recheck failed';
-    res.status(msg.includes('not found') ? 404 : 400).json({ error: msg });
+    const status =
+      typeof err?.statusCode === 'number'
+        ? err.statusCode
+        : msg.toLowerCase().includes('not found')
+          ? 404
+          : 400;
+    res.status(status).json({ error: msg, code: err?.code });
   }
 });
 
@@ -1799,8 +2546,8 @@ apiRouter.get('/verification/:analysisId/disagreements', requireAuth, async (req
   const analysis = await db.findById('analyses', req.params.analysisId);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const disagreements = await db.findAll('disagreements', (d) => d.analysisId === analysis.id);
@@ -1816,8 +2563,8 @@ apiRouter.get('/verification/:analysisId', requireAuth, async (req: Authenticate
   const analysis = await db.findById('analyses', req.params.analysisId);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const [verification, executions, disagreements] = await Promise.all([
@@ -1833,22 +2580,59 @@ apiRouter.get('/verification/:analysisId', requireAuth, async (req: Authenticate
   res.json({ verification, analysis, executions, disagreements, configuredCloudProviders });
 });
 
-apiRouter.get('/review', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const analyses = await db.findAll('analyses', (a) =>
-    req.user!.role === 'LEGAL_REVIEWER' ? true : a.ownerId === req.user!.id
-  );
-  const [docs, reviews, disagreements] = await Promise.all([
+apiRouter.get('/review', requireAuth, requirePermission('reviews:read'), async (req: AuthenticatedRequest, res) => {
+  const [allAnalyses, docs, reviews, disagreements, users] = await Promise.all([
+    db.findAll('analyses'),
     db.findAll('documents'),
     db.findAll('reviews'),
     db.findAll('disagreements'),
+    db.findAll('users'),
   ]);
-  const docMap = new Map(docs.map((d) => [d.id, d.originalName]));
+  const docNameMap = new Map(docs.map((d) => [d.id, d.originalName]));
+  const docOrgMap = new Map(docs.map((d) => [d.id, d.organizationId || 'org-default']));
+
+  const analyses = allAnalyses.filter(
+    (a) =>
+      canViewOrganizationResource(req.user!, {
+        ownerId: a.ownerId,
+        organizationId: a.organizationId || docOrgMap.get(a.documentId) || 'org-default',
+      }) || a.findings.some((f) => f.assignedReviewerId === req.user!.id)
+  );
+  const visibleAnalysisIds = new Set(analyses.map((a) => a.id));
+
   const disagreementMap = new Map(
     disagreements.map((d) => [`${d.analysisId}::${d.findingId}`, d])
   );
 
+  const userOrg = req.user!.organizationId || 'org-default';
+  const eligibleReviewers = users
+    .filter(
+      (u) =>
+        u.status === 'ACTIVE' &&
+        hasPermission(u.role, 'reviews:decide') &&
+        (isGlobalAdmin(req.user!.role) || (u.organizationId || 'org-default') === userOrg)
+    )
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      canonicalRole: toCanonicalRole(u.role),
+    }));
+
   const queue: Array<Record<string, unknown>> = [];
+  const statusCounts: Record<string, number> = {
+    total: 0,
+    PENDING_REVIEW: 0,
+    ASSIGNED: 0,
+    REQUIRES_EVIDENCE: 0,
+    ESCALATED: 0,
+    RESOLVED: 0,
+    DISAGREEMENT: 0,
+  };
+
   for (const a of analyses) {
+    const analysisOrg = a.organizationId || docOrgMap.get(a.documentId) || 'org-default';
     for (const f of a.findings) {
       if (
         f.reviewStatus !== 'NONE' ||
@@ -1864,12 +2648,35 @@ apiRouter.get('/review', requireAuth, async (req: AuthenticatedRequest, res) => 
             : f.severity === 'HIGH' || f.verificationStatus === 'EVIDENCE_MISMATCH' || !f.evidenceVerified
               ? 'HIGH'
               : 'MEDIUM');
+
+        statusCounts.total += 1;
+        if (f.verificationStatus === 'DISAGREEMENT') statusCounts.DISAGREEMENT += 1;
+        if (
+          f.reviewStatus === 'APPROVED' ||
+          f.reviewStatus === 'REJECTED' ||
+          f.reviewStatus === 'MODIFIED' ||
+          f.reviewStatus === 'SEVERITY_MODIFIED' ||
+          f.reviewStatus === 'OVERRIDDEN'
+        ) {
+          statusCounts.RESOLVED += 1;
+        } else if (f.reviewStatus === 'ASSIGNED' || f.reviewStatus === 'IN_REVIEW') {
+          statusCounts.ASSIGNED += 1;
+        } else if (f.reviewStatus === 'REQUIRES_EVIDENCE') {
+          statusCounts.REQUIRES_EVIDENCE += 1;
+        } else if (f.reviewStatus === 'ESCALATED') {
+          statusCounts.ESCALATED += 1;
+        } else {
+          statusCounts.PENDING_REVIEW += 1;
+        }
+
         queue.push({
           analysisId: a.id,
           documentId: a.documentId,
-          documentName: docMap.get(a.documentId) || 'Document',
+          documentName: docNameMap.get(a.documentId) || 'Document',
           documentOwnerId: a.ownerId,
+          organizationId: analysisOrg,
           priority,
+          assignedReviewerId: f.assignedReviewerId ?? null,
           assignedReviewer: f.assignedReviewer || 'Legal Review Queue',
           disagreement: disagreementMap.get(`${a.id}::${f.findingId}`) || null,
           finding: f,
@@ -1878,26 +2685,138 @@ apiRouter.get('/review', requireAuth, async (req: AuthenticatedRequest, res) => 
     }
   }
 
-  res.json({ queue, history: reviews });
+  const scopedHistory = reviews.filter((r) => visibleAnalysisIds.has(r.analysisId));
+  res.json({ queue, history: scopedHistory, eligibleReviewers, summary: statusCounts });
+});
+
+apiRouter.get('/review/reviewers', requireAuth, requirePermission('reviews:read'), async (req: AuthenticatedRequest, res) => {
+  const excludeOwnerId = typeof req.query.excludeOwnerId === 'string' ? req.query.excludeOwnerId.trim() : '';
+  const users = await db.findAll('users');
+  const myOrg = req.user!.organizationId || 'org-default';
+  const reviewers = users
+    .filter(
+      (u) =>
+        u.status === 'ACTIVE' &&
+        hasPermission(u.role, 'reviews:decide') &&
+        (isGlobalAdmin(req.user!.role) || (u.organizationId || 'org-default') === myOrg) &&
+        (!excludeOwnerId || u.id !== excludeOwnerId)
+    )
+    .map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      canonicalRole: toCanonicalRole(u.role),
+    }));
+  res.json({ reviewers });
+});
+
+apiRouter.post('/review/:findingId/assign', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const parsed = ReviewAssignInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Invalid reviewer assignment payload', details: parsed.error.flatten() });
+  }
+
+  const analysis = await db.findById('analyses', parsed.data.analysisId);
+  if (!analysis) return res.status(404).json({ errorCode: 'ANALYSIS_NOT_FOUND', error: 'Analysis not found' });
+
+  const doc = await db.findById('documents', analysis.documentId);
+  const docOrg = analysis.organizationId || doc?.organizationId || 'org-default';
+  if (!canViewOrganizationResource(req.user!, { ownerId: analysis.ownerId, organizationId: docOrg })) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied outside organization boundary.' });
+  }
+
+  const findingIndex = analysis.findings.findIndex((f) => f.findingId === req.params.findingId);
+  if (findingIndex === -1) return res.status(404).json({ errorCode: 'FINDING_NOT_FOUND', error: 'Finding not found in analysis' });
+
+  const targetReviewer = await db.findById('users', parsed.data.reviewerId);
+  if (!targetReviewer) {
+    return res.status(404).json({ errorCode: 'REVIEWER_NOT_FOUND', error: 'Target reviewer not found' });
+  }
+
+  const assignRule = BusinessRuleEngine.canAssignReviewer({
+    actor: req.user!,
+    targetReviewer: toUserDTO(targetReviewer),
+    analysis,
+    documentOrganizationId: docOrg,
+  });
+  if (!assignRule.allowed) {
+    await recordAuditLog({
+      actor: req.user!,
+      action: 'REVIEW_ASSIGNMENT_DENIED',
+      resourceType: 'RiskFinding',
+      resourceId: req.params.findingId,
+      status: 'DENIED',
+      details: `${assignRule.code}: ${assignRule.reason}`,
+      ipAddress: req.ip,
+    });
+    return res.status(403).json({ errorCode: assignRule.code, code: assignRule.code, error: assignRule.reason });
+  }
+
+  const finding = analysis.findings[findingIndex];
+  const nextStatus =
+    finding.reviewStatus === 'NONE' || finding.reviewStatus === 'PENDING_REVIEW' || finding.reviewStatus === 'ASSIGNED'
+      ? 'ASSIGNED'
+      : finding.reviewStatus;
+
+  const updatedFindings = [...analysis.findings];
+  updatedFindings[findingIndex] = {
+    ...finding,
+    assignedReviewerId: targetReviewer.id,
+    assignedReviewer: targetReviewer.name,
+    reviewStatus: nextStatus,
+  };
+
+  const updatedAnalysis = await db.updateById('analyses', analysis.id, {
+    findings: updatedFindings,
+  });
+
+  await recordAuditLog({
+    actor: req.user!,
+    action: 'REVIEW_ASSIGNED',
+    resourceType: 'RiskFinding',
+    resourceId: finding.findingId,
+    status: 'SUCCESS',
+    details: `Assigned finding ${finding.findingId} to ${targetReviewer.name} (${toCanonicalRole(targetReviewer.role)})`,
+    ipAddress: req.ip,
+  });
+
+  res.status(200).json({
+    ok: true,
+    assignedReviewer: toUserDTO(targetReviewer),
+    analysis: updatedAnalysis,
+  });
 });
 
 apiRouter.post('/review/:findingId/decision', requireAuth, async (req: AuthenticatedRequest, res) => {
   const parsed = ReviewDecisionInputSchema.safeParse(req.body);
   if (!parsed.success) {
-    return res.status(400).json({ error: 'Invalid review decision payload', details: parsed.error.flatten() });
+    return res.status(400).json({ errorCode: 'VALIDATION_FAILED', error: 'Invalid review decision payload', details: parsed.error.flatten() });
   }
 
   const analysis = await db.findById('analyses', parsed.data.analysisId);
-  if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
+  if (!analysis) return res.status(404).json({ errorCode: 'ANALYSIS_NOT_FOUND', error: 'Analysis not found' });
+
+  const doc = await db.findById('documents', analysis.documentId);
+  const documentOrganizationId = analysis.organizationId || doc?.organizationId || 'org-default';
+  if (
+    !canViewOrganizationResource(req.user!, {
+      ownerId: analysis.ownerId,
+      organizationId: documentOrganizationId,
+    })
+  ) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied outside organization boundary.' });
+  }
 
   const findingIndex = analysis.findings.findIndex((f) => f.findingId === req.params.findingId);
-  if (findingIndex === -1) return res.status(404).json({ error: 'Finding not found in analysis' });
+  if (findingIndex === -1) return res.status(404).json({ errorCode: 'FINDING_NOT_FOUND', error: 'Finding not found in analysis' });
 
   const finding = analysis.findings[findingIndex];
   const ruleDecision = BusinessRuleEngine.canReviewFinding({
     reviewer: req.user!,
     analysis,
     finding,
+    documentOrganizationId,
     decision: parsed.data.decision,
     humanConfirmed: parsed.data.humanConfirmed,
   });
@@ -1914,9 +2833,59 @@ apiRouter.post('/review/:findingId/decision', requireAuth, async (req: Authentic
     });
     return res.status(ruleDecision.requiresHumanConfirmation ? 409 : 403).json({
       error: ruleDecision.reason,
+      errorCode: ruleDecision.code,
       code: ruleDecision.code,
       requiresHumanConfirmation: ruleDecision.requiresHumanConfirmation,
     });
+  }
+
+  const mappedReviewStatus =
+    parsed.data.decision === 'APPROVED'
+      ? 'APPROVED'
+      : parsed.data.decision === 'REJECTED'
+        ? 'REJECTED'
+        : parsed.data.decision === 'MODIFIED'
+          ? 'MODIFIED'
+          : parsed.data.decision === 'SEVERITY_MODIFIED'
+            ? 'SEVERITY_MODIFIED'
+            : parsed.data.decision === 'OVERRIDDEN'
+              ? 'OVERRIDDEN'
+              : parsed.data.decision === 'ESCALATED'
+                ? 'ESCALATED'
+                : 'REQUIRES_EVIDENCE';
+
+  const targetSeverity = parsed.data.newSeverity ?? finding.severity;
+  const hasContentEdit = Boolean(parsed.data.updatedExplanation || parsed.data.updatedRecommendation || parsed.data.escalateToReviewerId);
+  if (
+    finding.reviewStatus === mappedReviewStatus &&
+    finding.severity === targetSeverity &&
+    !hasContentEdit
+  ) {
+    return res.status(409).json({
+      errorCode: 'DUPLICATE_REVIEW_DECISION',
+      code: 'DUPLICATE_REVIEW_DECISION',
+      error: 'This identical review decision has already been recorded for this finding.',
+    });
+  }
+
+  let nextAssignedReviewerId = finding.assignedReviewerId ?? null;
+  let nextAssignedReviewer = finding.assignedReviewer;
+  if (parsed.data.decision === 'ESCALATED' && parsed.data.escalateToReviewerId) {
+    const targetReviewer = await db.findById('users', parsed.data.escalateToReviewerId);
+    if (!targetReviewer) {
+      return res.status(404).json({ errorCode: 'REVIEWER_NOT_FOUND', error: 'Escalation target reviewer not found' });
+    }
+    const assignRule = BusinessRuleEngine.canAssignReviewer({
+      actor: req.user!,
+      targetReviewer: toUserDTO(targetReviewer),
+      analysis,
+      documentOrganizationId,
+    });
+    if (!assignRule.allowed) {
+      return res.status(403).json({ errorCode: assignRule.code, code: assignRule.code, error: assignRule.reason });
+    }
+    nextAssignedReviewerId = targetReviewer.id;
+    nextAssignedReviewer = targetReviewer.name;
   }
 
   const reviewRecord = await db.insert('reviews', {
@@ -1926,33 +2895,51 @@ apiRouter.post('/review/:findingId/decision', requireAuth, async (req: Authentic
     documentOwnerId: analysis.ownerId,
     reviewerId: req.user!.id,
     reviewerName: req.user!.name,
+    reviewerRole: toCanonicalRole(req.user!.role),
     decision: parsed.data.decision,
+    previousStatus: finding.reviewStatus,
+    newStatus: mappedReviewStatus,
     previousSeverity: finding.severity,
-    newSeverity: parsed.data.newSeverity,
+    newSeverity: targetSeverity,
+    assignedReviewerId: nextAssignedReviewerId,
     comment: parsed.data.comment,
     justification: parsed.data.justification,
     humanConfirmed: parsed.data.humanConfirmed,
   });
 
   const updatedFindings = [...analysis.findings];
-  const mappedReviewStatus =
-    parsed.data.decision === 'APPROVED'
-      ? 'APPROVED'
-      : parsed.data.decision === 'REJECTED'
-        ? 'REJECTED'
-        : parsed.data.decision === 'SEVERITY_MODIFIED'
-          ? 'SEVERITY_MODIFIED'
-          : parsed.data.decision === 'OVERRIDDEN'
-            ? 'OVERRIDDEN'
-            : 'PENDING_REVIEW';
+  const nextPriority =
+    parsed.data.decision === 'ESCALATED'
+      ? finding.severity === 'CRITICAL'
+        ? 'CRITICAL'
+        : 'HIGH'
+      : finding.reviewPriority;
+
+  const isTerminalIncludedStatus =
+    mappedReviewStatus === 'APPROVED' ||
+    mappedReviewStatus === 'MODIFIED' ||
+    mappedReviewStatus === 'SEVERITY_MODIFIED' ||
+    mappedReviewStatus === 'OVERRIDDEN';
 
   updatedFindings[findingIndex] = {
     ...finding,
-    severity: parsed.data.newSeverity,
+    severity: targetSeverity,
+    explanation: parsed.data.updatedExplanation || finding.explanation,
+    recommendation: parsed.data.updatedRecommendation || finding.recommendation,
     reviewStatus: mappedReviewStatus,
+    reviewPriority: nextPriority,
+    assignedReviewerId: nextAssignedReviewerId,
+    assignedReviewer: nextAssignedReviewer,
     reviewedBy: req.user!.name,
     reviewNotes: `${parsed.data.comment} — ${parsed.data.justification}`,
-    includedInVerifiedScore: mappedReviewStatus !== 'REJECTED' && (finding.evidenceVerified || mappedReviewStatus === 'OVERRIDDEN'),
+    includedInVerifiedScore:
+      mappedReviewStatus === 'REJECTED'
+        ? false
+        : isTerminalIncludedStatus
+          ? finding.evidenceVerified ||
+            mappedReviewStatus === 'OVERRIDDEN' ||
+            mappedReviewStatus === 'MODIFIED'
+          : finding.includedInVerifiedScore,
   };
 
   const updatedScore = computeDeterministicRiskScore(updatedFindings);
@@ -1961,13 +2948,45 @@ apiRouter.post('/review/:findingId/decision', requireAuth, async (req: Authentic
     riskScoring: updatedScore,
   });
 
+  const matchingDisagreement = await db.findOne(
+    'disagreements',
+    (d) => d.analysisId === analysis.id && d.findingId === finding.findingId
+  );
+  if (
+    matchingDisagreement &&
+    (mappedReviewStatus === 'APPROVED' ||
+      mappedReviewStatus === 'REJECTED' ||
+      mappedReviewStatus === 'MODIFIED' ||
+      mappedReviewStatus === 'SEVERITY_MODIFIED' ||
+      mappedReviewStatus === 'OVERRIDDEN')
+  ) {
+    await db.updateById('disagreements', matchingDisagreement.id, {
+      resolutionStatus:
+        mappedReviewStatus === 'APPROVED'
+          ? 'APPROVED_PRIMARY'
+          : mappedReviewStatus === 'REJECTED'
+            ? 'UNRESOLVED'
+            : 'MODIFIED',
+      finalSeverity: targetSeverity,
+      finalExplanation:
+        parsed.data.updatedExplanation || matchingDisagreement.finalExplanation || finding.explanation,
+      finalRecommendation:
+        parsed.data.updatedRecommendation ||
+        matchingDisagreement.finalRecommendation ||
+        finding.recommendation,
+      resolvedBy: req.user!.name,
+      resolutionNotes: `${parsed.data.comment} — ${parsed.data.justification}`,
+      resolvedAt: new Date().toISOString(),
+    });
+  }
+
   await recordAuditLog({
     actor: req.user!,
     action: 'REVIEW_DECISION_RECORDED',
     resourceType: 'RiskFinding',
     resourceId: finding.findingId,
     status: 'SUCCESS',
-    details: `${parsed.data.decision} (${finding.severity} -> ${parsed.data.newSeverity}) on analysis ${analysis.id}`,
+    details: `${parsed.data.decision} (${finding.reviewStatus} -> ${mappedReviewStatus}, ${finding.severity} -> ${targetSeverity}) on analysis ${analysis.id}`,
     ipAddress: req.ip,
   });
 
@@ -1976,15 +2995,35 @@ apiRouter.post('/review/:findingId/decision', requireAuth, async (req: Authentic
 
 // ==================== REPORTS ====================
 apiRouter.get('/reports', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const reports = await db.findAll('reports', (r) =>
-    req.user!.role === 'LEGAL_REVIEWER' ? true : r.ownerId === req.user!.id
+  const [allReports, docs, users] = await Promise.all([
+    db.findAll('reports'),
+    db.findAll('documents'),
+    db.findAll('users'),
+  ]);
+  const docOrgMap = new Map(docs.map((d) => [d.id, d.organizationId || 'org-default']));
+  const userOrgMap = new Map(users.map((u) => [u.id, u.organizationId || 'org-default']));
+  const reports = allReports.filter((r) =>
+    canViewOrganizationResource(req.user!, {
+      ownerId: r.ownerId,
+      organizationId:
+        (r.documentId && docOrgMap.get(r.documentId)) ||
+        userOrgMap.get(r.ownerId) ||
+        'org-default',
+    })
   );
   res.json({ reports });
 });
 
-apiRouter.post('/reports', requireAuth, async (req: AuthenticatedRequest, res) => {
+apiRouter.post('/reports', requireAuth, requirePermission('reports:export'), async (req: AuthenticatedRequest, res) => {
   const schema = z.object({
-    analysisId: z.string().min(1),
+    analysisId: z.string().min(1).optional(),
+    contractId: z.string().min(1).optional(),
+    contractIdA: z.string().min(1).optional(),
+    contractIdB: z.string().min(1).optional(),
+    versionA: z.number().int().positive().optional(),
+    versionB: z.number().int().positive().optional(),
+    scope: z.enum(['organization', 'user', 'contract', 'workspace']).optional(),
+    range: z.enum(['7d', '30d', '90d', 'all', 'custom']).optional(),
     reportType: z.enum([
       'EXECUTIVE_SUMMARY',
       'CONTRACT_ANALYSIS',
@@ -1993,6 +3032,9 @@ apiRouter.post('/reports', requireAuth, async (req: AuthenticatedRequest, res) =
       'OBLIGATION_REPORT',
       'MULTI_MODEL_VERIFICATION',
       'AI_EXECUTION_REPORT',
+      'REVIEW_DECISION_REPORT',
+      'CONTRACT_COMPARISON_REPORT',
+      'USAGE_COST_REPORT',
     ]),
   });
 
@@ -2001,11 +3043,119 @@ apiRouter.post('/reports', requireAuth, async (req: AuthenticatedRequest, res) =
     return res.status(400).json({ error: 'Invalid report request' });
   }
 
+  const reportEntitlement = await assertFeatureAllowed(req.user!, 'report_export');
+  if (!reportEntitlement.allowed) {
+    return res.status(reportEntitlement.status || 402).json({
+      errorCode: reportEntitlement.errorCode,
+      error: reportEntitlement.error,
+      upgradeRequired: true,
+      entitlements: reportEntitlement.entitlements,
+    });
+  }
+
+  const rType = parsed.data.reportType as ReportType;
+
+  if (rType === 'CONTRACT_COMPARISON_REPORT') {
+    const idA = parsed.data.contractIdA || parsed.data.contractId;
+    const idB = parsed.data.contractIdB || idA;
+    if (!idA || !idB) {
+      return res.status(400).json({ error: 'contractIdA and contractIdB are required for comparison reports.' });
+    }
+    const [docA, docB] = await Promise.all([db.findById('documents', idA), db.findById('documents', idB)]);
+    if (!docA || !docB) return res.status(404).json({ error: 'Contract not found' });
+    if (
+      !BusinessRuleEngine.canAccessDocument(req.user!, docA).allowed ||
+      !BusinessRuleEngine.canAccessDocument(req.user!, docB).allowed
+    ) {
+      return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
+    }
+    const comparison = await compareContractsOrVersions({
+      docA,
+      docB,
+      versionA: parsed.data.versionA,
+      versionB: parsed.data.versionB,
+    });
+    const built = await ReportGenerator.buildReportPayload({
+      document: docA,
+      comparison,
+      reportType: rType,
+    });
+    const report = await db.insert('reports', {
+      analysisId: comparison.left.analysisId,
+      documentId: docA.id,
+      ownerId: req.user!.id,
+      reportType: rType,
+      title: built.title,
+      payload: built.payload,
+    });
+    await recordAuditLog({
+      actor: req.user!,
+      action: 'REPORT_GENERATED',
+      resourceType: 'Report',
+      resourceId: report.id,
+      status: 'SUCCESS',
+      details: `Generated ${report.reportType}: ${report.title}`,
+      ipAddress: req.ip,
+    });
+    return res.status(201).json({ report });
+  }
+
+  if (rType === 'USAGE_COST_REPORT') {
+    let targetDoc: DocumentRecord | null = null;
+    if (parsed.data.contractId) {
+      targetDoc = await db.findById('documents', parsed.data.contractId);
+      if (!targetDoc) return res.status(404).json({ error: 'Contract not found' });
+      const access = BusinessRuleEngine.canAccessDocument(req.user!, targetDoc);
+      if (!access.allowed) return res.status(403).json({ errorCode: access.code, error: access.reason });
+    }
+    try {
+      const usageAnalytics = await queryUsageAnalytics({
+        user: req.user!,
+        scope: targetDoc ? 'contract' : parsed.data.scope,
+        contractId: targetDoc?.id ?? null,
+        range: parsed.data.range || 'all',
+        limit: 200,
+      });
+      const built = await ReportGenerator.buildReportPayload({
+        document: targetDoc,
+        usageAnalytics,
+        reportType: rType,
+      });
+      const report = await db.insert('reports', {
+        analysisId: null,
+        documentId: targetDoc?.id ?? null,
+        ownerId: req.user!.id,
+        reportType: rType,
+        title: built.title,
+        payload: built.payload,
+      });
+      await recordAuditLog({
+        actor: req.user!,
+        action: 'REPORT_GENERATED',
+        resourceType: 'Report',
+        resourceId: report.id,
+        status: 'SUCCESS',
+        details: `Generated ${report.reportType}: ${report.title}`,
+        ipAddress: req.ip,
+      });
+      return res.status(201).json({ report });
+    } catch (err) {
+      if (err instanceof UsageAccessError) {
+        return res.status(err.statusCode).json({ errorCode: err.errorCode, error: err.message });
+      }
+      throw err;
+    }
+  }
+
+  if (!parsed.data.analysisId) {
+    return res.status(400).json({ error: 'analysisId is required for this report type.' });
+  }
+
   const analysis = await db.findById('analyses', parsed.data.analysisId);
   if (!analysis) return res.status(404).json({ error: 'Analysis not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && analysis.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  if (!(await canAccessAnalysisResource(req.user!, analysis))) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const doc = await db.findById('documents', analysis.documentId);
@@ -2021,7 +3171,7 @@ apiRouter.post('/reports', requireAuth, async (req: AuthenticatedRequest, res) =
     verification,
     reviews,
     executions,
-    reportType: parsed.data.reportType as ReportType,
+    reportType: rType,
   });
 
   const report = await db.insert('reports', {
@@ -2050,8 +3200,17 @@ apiRouter.get('/reports/:id', requireAuth, async (req: AuthenticatedRequest, res
   const report = await db.findById('reports', req.params.id);
   if (!report) return res.status(404).json({ error: 'Report not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && report.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  const [doc, owner] = await Promise.all([
+    report.documentId ? db.findById('documents', report.documentId) : Promise.resolve(null),
+    db.findById('users', report.ownerId),
+  ]);
+  if (
+    !canViewOrganizationResource(req.user!, {
+      ownerId: report.ownerId,
+      organizationId: doc?.organizationId || owner?.organizationId || 'org-default',
+    })
+  ) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
   res.json({ report });
 });
@@ -2060,8 +3219,17 @@ apiRouter.get('/reports/:id/download', requireAuth, async (req: AuthenticatedReq
   const report = await db.findById('reports', req.params.id);
   if (!report) return res.status(404).json({ error: 'Report not found' });
 
-  if (req.user!.role !== 'LEGAL_REVIEWER' && report.ownerId !== req.user!.id) {
-    return res.status(403).json({ error: 'Access denied' });
+  const [doc, owner] = await Promise.all([
+    report.documentId ? db.findById('documents', report.documentId) : Promise.resolve(null),
+    db.findById('users', report.ownerId),
+  ]);
+  if (
+    !canViewOrganizationResource(req.user!, {
+      ownerId: report.ownerId,
+      organizationId: doc?.organizationId || owner?.organizationId || 'org-default',
+    })
+  ) {
+    return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
   }
 
   const format = String(req.query.format || 'json').toLowerCase();
@@ -2113,21 +3281,54 @@ function resolveRangeCutoff(rawRange: unknown): { range: '30d' | '90d' | 'all'; 
 
 apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const isPrivileged = req.user!.role === 'LEGAL_REVIEWER';
+    const isPrivileged = isOrgWideReader(req.user!.role);
     const { range, cutoffIso } = resolveRangeCutoff(req.query.range);
     const inRange = (createdAt: string) => (!cutoffIso ? true : createdAt >= cutoffIso);
 
-    const [allDocs, allAnalyses, allUsage, allExecutions] = await Promise.all([
-      db.findAll('documents', (d) => (isPrivileged ? true : d.ownerId === req.user!.id)),
-      db.findAll('analyses', (a) => (isPrivileged ? true : a.ownerId === req.user!.id)),
-      db.findAll('usage', (u) => (isPrivileged ? true : u.userId === req.user!.id)),
-      db.findAll('executions'),
-    ]);
+    const [rawDocs, rawAnalyses, rawUsage, rawExecutions, rawNlps, allConversations, users] =
+      await Promise.all([
+        db.findAll('documents'),
+        db.findAll('analyses'),
+        db.findAll('usage'),
+        db.findAll('executions'),
+        db.findAll('nlpAnalyses'),
+        db.findAll('conversations', (c) => c.userId === req.user!.id),
+        db.findAll('users'),
+      ]);
+
+    const myOrg = req.user!.organizationId || 'org-default';
+    const userOrgById = new Map(users.map((u) => [u.id, u.organizationId || 'org-default']));
+    const docOrgById = new Map(rawDocs.map((d) => [d.id, d.organizationId || 'org-default']));
+
+    const allDocs = rawDocs.filter((d) => canViewOrganizationResource(req.user!, d));
+    const allAnalyses = rawAnalyses.filter((a) =>
+      canViewOrganizationResource(req.user!, {
+        ownerId: a.ownerId,
+        organizationId: a.organizationId || docOrgById.get(a.documentId) || 'org-default',
+      })
+    );
+    const allUsage = rawUsage.filter((u) => {
+      if (isGlobalAdmin(req.user!.role)) return true;
+      if (isPrivileged) return userOrgById.get(u.userId) === myOrg;
+      return u.userId === req.user!.id;
+    });
+    const accessibleAnalysisIds = new Set(allAnalyses.map((a) => a.id));
+    const allExecutions = rawExecutions.filter((e) => {
+      if (isGlobalAdmin(req.user!.role)) return true;
+      return Boolean(e.analysisId && accessibleAnalysisIds.has(e.analysisId));
+    });
+    const allNlps = rawNlps.filter((n) =>
+      canViewOrganizationResource(req.user!, {
+        ownerId: n.ownerId,
+        organizationId: n.organizationId || docOrgById.get(n.contractId) || 'org-default',
+      })
+    );
 
     const docs = allDocs.filter((d) => inRange(d.createdAt));
     const analyses = allAnalyses.filter((a) => inRange(a.createdAt));
     const usage = allUsage.filter((u) => inRange(u.createdAt));
-    // Exclude Evaluation Lab test probe executions from dashboard activity stream
+    const nlps = allNlps.filter((n) => inRange(n.createdAt));
+
     const executions = allExecutions.filter(
       (e) =>
         inRange(e.createdAt) &&
@@ -2136,6 +3337,7 @@ apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, 
         !(typeof e.operation === 'string' && e.operation.startsWith('eval_'))
     );
     const docMap = new Map(allDocs.map((d) => [d.id, d.originalName]));
+    const nlpByDoc = new Map(allNlps.map((n) => [n.contractId, n]));
 
     const completedAnalyses = analyses.filter((a) => a.status === 'COMPLETED' || a.status === 'PARTIAL');
     const highRisk = completedAnalyses.filter(
@@ -2190,6 +3392,34 @@ apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, 
       monthBuckets.set(month, cur);
     }
 
+    // Real Language & NLP Intelligence Metrics
+    const langCounts = new Map<string, number>();
+    for (const d of docs) {
+      const code = d.primaryLanguage || nlpByDoc.get(d.id)?.languageDetection.primaryLanguage || 'en';
+      langCounts.set(code, (langCounts.get(code) || 0) + 1);
+    }
+    const languageDistribution = Array.from(langCounts.entries()).map(([code, count]) => ({
+      code,
+      count,
+    }));
+
+    const spellingTotal = nlps.reduce((s, n) => s + n.spellingIssues.length, 0);
+    const grammarTotal = nlps.reduce((s, n) => s + n.grammarIssues.length, 0);
+    const entityTotal = nlps.reduce((s, n) => s + n.entities.length, 0);
+    const clausesTotal = nlps.reduce((s, n) => s + n.clauses.length, 0);
+    const semanticContradictions = nlps.reduce((s, n) => s + (n.semantic?.contradictions?.length || 0), 0);
+    const readabilityAvg =
+      nlps.length > 0
+        ? Math.round(nlps.reduce((s, n) => s + (n.readability?.score || 0), 0) / nlps.length)
+        : 0;
+    const contractsWithLanguageIssues = nlps.filter(
+      (n) => n.spellingIssues.length > 0 || n.grammarIssues.length > 0
+    ).length;
+
+    const awaitingAnalysis = docs.filter(
+      (d) => !completedAnalyses.some((a) => a.documentId === d.id) && !nlpByDoc.has(d.id)
+    ).length;
+
     const totalTokens = usage.reduce((sum, u) => sum + (u.totalTokens ?? 0), 0);
     const totalCostUsd = Number(
       usage.reduce((sum, u) => sum + (u.reportedCostUsd ?? u.estimatedCostUsd ?? 0), 0).toFixed(6)
@@ -2202,15 +3432,30 @@ apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, 
       metrics: {
         totalUploadedContracts: docs.length,
         totalContractsAnalyzed: completedAnalyses.length,
+        awaitingAnalysis,
         highRiskContracts: highRisk,
         mediumRiskContracts: mediumRisk,
         lowRiskContracts: lowRisk,
         pendingReviews,
         verifiedFindings,
         totalFindingsCount,
+        contractsWithLanguageIssues,
+        contractsRequiringReview: completedAnalyses.filter((a) => a.humanReviewRecommended).length,
+        recentAssistantCount: allConversations.length,
         totalTokens,
         totalCostUsd,
       },
+      nlpIntelligence: {
+        analyzedNlpCount: nlps.length,
+        spellingTotal,
+        grammarTotal,
+        readabilityAvg,
+        entityTotal,
+        clausesTotal,
+        semanticContradictions,
+      },
+      languageDistribution,
+      recentConversations: allConversations.slice(0, 5),
       riskDistribution: [
         { band: 'Critical / High', count: highRisk },
         { band: 'Medium', count: mediumRisk },
@@ -2225,14 +3470,18 @@ apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, 
         count,
       })),
       monthlyTrends: Array.from(monthBuckets.values()).sort((a, b) => a.month.localeCompare(b.month)),
-      recentContracts: docs.slice(0, 8).map((d) => {
+      recentContracts: docs.slice(0, 10).map((d) => {
         const latestAnalysis = analyses.find((a) => a.documentId === d.id);
+        const latestNlp = nlpByDoc.get(d.id);
         return {
           documentId: d.id,
           fileName: d.originalName,
           category: d.category,
           status: d.status,
           pageCount: d.pageCount,
+          wordCount: d.wordCount,
+          primaryLanguage: d.primaryLanguage || latestNlp?.languageDetection.primaryLanguage || 'en',
+          overallQualityScore: latestNlp?.overallQualityScore ?? null,
           createdAt: d.createdAt,
           analysisId: latestAnalysis?.id ?? null,
           riskScore: latestAnalysis?.riskScoring.verifiedRiskScore ?? null,
@@ -2248,11 +3497,16 @@ apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, 
         latencyMs: e.latencyMs,
         createdAt: e.createdAt,
       })),
-      providerHealth: Object.entries(providerConfig).map(([provider, configured]) => ({
-        provider,
-        configured,
-        status: configured ? 'CONFIGURED' : 'NOT_CONFIGURED',
-      })),
+      providerHealth: await (async () => {
+        const routingHealth = await aiGateway.getRoutingHealthMap({ skipOllamaProbe: true });
+        return Object.entries(providerConfig).map(([provider, configured]) => ({
+          provider,
+          configured,
+          status:
+            routingHealth[provider as keyof typeof routingHealth] ||
+            (configured ? 'CONFIGURED' : 'NOT_CONFIGURED'),
+        }));
+      })(),
       analysisSummaries: analyses.slice(0, 8).map((a: ContractAnalysisRecord) => ({
         id: a.id,
         documentName: docMap.get(a.documentId) || 'Contract',
@@ -2267,66 +3521,93 @@ apiRouter.get('/dashboard', requireAuth, async (req: AuthenticatedRequest, res, 
   }
 });
 
-apiRouter.get('/usage', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const { range, cutoffIso } = resolveRangeCutoff(req.query.range);
-  const allRecords = await db.findAll('usage', (u) => u.userId === req.user!.id);
-  const records = cutoffIso ? allRecords.filter((u) => u.createdAt >= cutoffIso) : allRecords;
+function parseUsageQuery(req: AuthenticatedRequest) {
+  const q = req.query;
+  const scopeRaw = typeof q.scope === 'string' ? q.scope.trim() : undefined;
+  const scope =
+    scopeRaw && ['organization', 'user', 'contract', 'workspace'].includes(scopeRaw)
+      ? (scopeRaw as UsageScope)
+      : undefined;
+  const rangeRaw = typeof q.range === 'string' ? q.range.trim().toLowerCase() : 'all';
+  const range = (
+    ['7d', '30d', '90d', 'all', 'custom'].includes(rangeRaw) ? rangeRaw : 'all'
+  ) as '7d' | '30d' | '90d' | 'all' | 'custom';
 
-  const totals = records.reduce(
-    (acc, r) => {
-      if (r.inputTokens !== null) acc.inputTokens += r.inputTokens;
-      if (r.outputTokens !== null) acc.outputTokens += r.outputTokens;
-      if (r.totalTokens !== null) acc.totalTokens += r.totalTokens;
-      else acc.unknownTokenCalls += 1;
-      acc.estimatedTokens += r.estimatedTokens;
-      acc.estimatedCostUsd += r.estimatedCostUsd ?? 0;
-      acc.reportedCostUsd += r.reportedCostUsd ?? 0;
-      return acc;
-    },
-    {
-      inputTokens: 0,
-      outputTokens: 0,
-      totalTokens: 0,
-      estimatedTokens: 0,
-      unknownTokenCalls: 0,
-      estimatedCostUsd: 0,
-      reportedCostUsd: 0,
-    }
-  );
-
-  const byProvider: Record<string, { provider: string; calls: number; totalTokens: number; costUsd: number }> = {};
-  const byModel: Record<string, { model: string; provider: string; calls: number; totalTokens: number; costUsd: number }> = {};
-
-  for (const r of records) {
-    const p = byProvider[r.provider] || { provider: r.provider, calls: 0, totalTokens: 0, costUsd: 0 };
-    p.calls += 1;
-    p.totalTokens += r.totalTokens ?? 0;
-    p.costUsd += r.reportedCostUsd ?? r.estimatedCostUsd ?? 0;
-    byProvider[r.provider] = p;
-
-    const mKey = `${r.provider}:${r.model}`;
-    const m = byModel[mKey] || { model: r.model, provider: r.provider, calls: 0, totalTokens: 0, costUsd: 0 };
-    m.calls += 1;
-    m.totalTokens += r.totalTokens ?? 0;
-    m.costUsd += r.reportedCostUsd ?? r.estimatedCostUsd ?? 0;
-    byModel[mKey] = m;
-  }
-
-  const analysisCount = new Set(records.map((r) => r.analysisId).filter(Boolean)).size;
-
-  res.json({
+  return {
+    user: req.user!,
+    scope,
+    contractId: typeof q.contractId === 'string' && q.contractId.trim() ? q.contractId.trim() : null,
     range,
-    totals: {
-      ...totals,
-      estimatedCostUsd: Number(totals.estimatedCostUsd.toFixed(6)),
-      reportedCostUsd: Number(totals.reportedCostUsd.toFixed(6)),
-      costPerAnalysisUsd:
-        analysisCount > 0 ? Number((totals.reportedCostUsd / analysisCount).toFixed(6)) : 0,
-    },
-    byProvider: Object.values(byProvider),
-    byModel: Object.values(byModel),
-    records: records.slice(0, 100),
-  });
+    from: typeof q.from === 'string' ? q.from : undefined,
+    to: typeof q.to === 'string' ? q.to : undefined,
+    provider: (typeof q.provider === 'string' && q.provider.trim() ? q.provider.trim() : 'all') as any,
+    model: typeof q.model === 'string' && q.model.trim() ? q.model.trim() : 'all',
+    usageCategory: (typeof q.usageCategory === 'string' && q.usageCategory.trim() ? q.usageCategory.trim() : 'all') as any,
+    status: (typeof q.status === 'string' && q.status.trim() ? q.status.trim() : 'all') as any,
+    search: typeof q.search === 'string' ? q.search : undefined,
+    includeEvaluations: q.includeEvaluations === 'true',
+    page: q.page ? Number(q.page) : 1,
+    limit: q.limit ? Number(q.limit) : 50,
+  };
+}
+
+apiRouter.get('/usage', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const result = await queryUsageAnalytics(parseUsageQuery(req));
+    res.json(result);
+  } catch (err) {
+    if (err instanceof UsageAccessError) {
+      return res.status(err.statusCode).json({ errorCode: err.errorCode, error: err.message });
+    }
+    throw err;
+  }
+});
+
+apiRouter.get('/usage/contracts/:contractId', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const query = parseUsageQuery(req);
+    const result = await queryUsageAnalytics({
+      ...query,
+      scope: 'contract',
+      contractId: req.params.contractId,
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof UsageAccessError) {
+      return res.status(err.statusCode).json({ errorCode: err.errorCode, error: err.message });
+    }
+    throw err;
+  }
+});
+
+apiRouter.get('/usage/export', requireAuth, async (req: AuthenticatedRequest, res) => {
+  try {
+    const format = String(req.query.format || 'csv').toLowerCase();
+    const query = parseUsageQuery(req);
+    const result = await queryUsageAnalytics({
+      ...query,
+      page: 1,
+      limit: 200,
+    });
+
+    const dateSlug = new Date().toISOString().slice(0, 10);
+    if (format === 'json') {
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Content-Disposition', `attachment; filename="contractguard-usage-${dateSlug}.json"`);
+      return res.send(JSON.stringify(result, null, 2));
+    }
+    if (format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="contractguard-usage-${dateSlug}.csv"`);
+      return res.send(formatUsageCsv(result.records));
+    }
+    return res.status(400).json({ error: 'Supported export formats: csv, json' });
+  } catch (err) {
+    if (err instanceof UsageAccessError) {
+      return res.status(err.statusCode).json({ errorCode: err.errorCode, error: err.message });
+    }
+    throw err;
+  }
 });
 
 apiRouter.get('/usage/budget', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -2338,12 +3619,23 @@ apiRouter.get('/usage/budget', requireAuth, async (req: AuthenticatedRequest, re
 });
 
 // ==================== EVALUATION LAB ====================
-apiRouter.get('/evaluation', requireAuth, async (_req, res) => {
-  const runs = await db.findAll('evaluationRuns');
-  res.json({ runs });
+apiRouter.get('/evaluation', requireAuth, requirePermission('evaluation:read'), async (req: AuthenticatedRequest, res) => {
+  const [runs, users] = await Promise.all([db.findAll('evaluationRuns'), db.findAll('users')]);
+  if (isGlobalAdmin(req.user!.role)) {
+    return res.json({ runs });
+  }
+  const myOrg = req.user!.organizationId || 'org-default';
+  const userOrgById = new Map(users.map((u) => [u.id, u.organizationId || 'org-default']));
+  const visible = runs.filter((r) => {
+    if (isOrgWideReader(req.user!.role)) {
+      return userOrgById.get(r.runByUserId) === myOrg;
+    }
+    return r.runByUserId === req.user!.id;
+  });
+  res.json({ runs: visible });
 });
 
-apiRouter.post('/evaluation/run', requireAuth, async (req: AuthenticatedRequest, res) => {
+apiRouter.post('/evaluation/run', requireAuth, requirePermission('nlp:analyze'), async (req: AuthenticatedRequest, res) => {
   const scenarioNumbers = Array.isArray(req.body?.scenarioNumbers)
     ? req.body.scenarioNumbers.filter((n: unknown) => typeof n === 'number')
     : undefined;
@@ -2361,22 +3653,45 @@ apiRouter.post('/evaluation/run', requireAuth, async (req: AuthenticatedRequest,
   res.status(201).json({ run });
 });
 
-apiRouter.get('/evaluation/:id', requireAuth, async (req, res) => {
+apiRouter.get('/evaluation/:id', requireAuth, requirePermission('evaluation:read'), async (req: AuthenticatedRequest, res) => {
   const run = await db.findById('evaluationRuns', req.params.id);
   if (!run) return res.status(404).json({ error: 'Evaluation run not found' });
+  if (!isGlobalAdmin(req.user!.role)) {
+    const owner = await db.findById('users', run.runByUserId);
+    const myOrg = req.user!.organizationId || 'org-default';
+    const ownerOrg = owner?.organizationId || 'org-default';
+    const allowed = isOrgWideReader(req.user!.role)
+      ? ownerOrg === myOrg
+      : run.runByUserId === req.user!.id;
+    if (!allowed) {
+      return res.status(403).json({ errorCode: 'ORG_BOUNDARY_DENIED', error: 'Access denied' });
+    }
+  }
   res.json({ run });
 });
 
 // ==================== AUDIT & SETTINGS ====================
 apiRouter.get('/audit', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const actionFilter = typeof req.query.action === 'string' ? req.query.action.trim() : '';
-  const isReviewer = req.user!.role === 'LEGAL_REVIEWER';
-  const logs = await db.findAll('auditLogs', (l) => {
-    const visible = isReviewer || l.actorId === req.user!.id || l.actorRole === 'SYSTEM';
+  const actionFilter = typeof req.query.action === 'string' ? req.query.action.trim().toLowerCase() : '';
+  const canReadOrg = hasPermission(req.user!.role, 'audit:read_org');
+  const [logs, users] = await Promise.all([db.findAll('auditLogs'), db.findAll('users')]);
+  const actorOrgById = new Map(users.map((u) => [u.id, u.organizationId || 'org-default']));
+  const myOrg = req.user!.organizationId || 'org-default';
+
+  const visibleLogs = logs.filter((l) => {
+    let visible = false;
+    if (isGlobalAdmin(req.user!.role)) {
+      visible = true;
+    } else if (canReadOrg) {
+      visible = (l.actorId && actorOrgById.get(l.actorId) === myOrg) || l.actorId === req.user!.id;
+    } else {
+      visible = l.actorId === req.user!.id;
+    }
     if (!visible) return false;
-    return actionFilter ? l.action.toLowerCase().includes(actionFilter.toLowerCase()) : true;
+    return actionFilter ? l.action.toLowerCase().includes(actionFilter) : true;
   });
-  res.json({ logs: logs.slice(0, 200) });
+
+  res.json({ logs: visibleLogs.slice(0, 200) });
 });
 
 apiRouter.get('/settings', requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -2393,7 +3708,19 @@ apiRouter.get('/settings', requireAuth, async (req: AuthenticatedRequest, res) =
 apiRouter.put('/settings', requireAuth, async (req: AuthenticatedRequest, res) => {
   const schema = z.object({
     name: z.string().trim().min(2).max(80).optional(),
+    avatarUrl: z.string().max(400).nullable().optional(),
     themePreference: z.enum(['light', 'dark', 'system']).optional(),
+    uiLanguage: z.string().min(2).max(10).optional(),
+    contractAnalysisLanguage: z.string().min(2).max(10).optional(),
+    assistantResponseLanguage: z.string().min(2).max(10).optional(),
+    appearanceDensity: z.enum(['comfortable', 'compact']).optional(),
+    fontSize: z.enum(['sm', 'md', 'lg']).optional(),
+    accentColor: z.enum(['teal', 'navy', 'emerald', 'indigo']).optional(),
+    sidebarCollapsed: z.boolean().optional(),
+    aiDetailLevel: z.enum(['concise', 'standard', 'comprehensive']).optional(),
+    analysisDepth: z.enum(['fast', 'balanced', 'deep']).optional(),
+    autoVerification: z.boolean().optional(),
+    retentionDays: z.number().int().min(7).max(3650).optional(),
     notificationsEnabled: z.boolean().optional(),
     defaultRoutingPolicy: RoutingPolicyEnum.optional(),
     defaultAiMode: z.enum(['auto', 'manual']).optional(),
@@ -2407,9 +3734,51 @@ apiRouter.put('/settings', requireAuth, async (req: AuthenticatedRequest, res) =
     return res.status(400).json({ error: 'Invalid settings payload' });
   }
 
+  const canManageSystem =
+    hasPermission(req.user!.role, 'admin:system') ||
+    toCanonicalRole(req.user!.role) === 'ORG_ADMIN';
+  const currentSys = db.getSystemConfig();
+  const wantsSystemBudgetChange =
+    parsed.data.systemMonthlyBudgetUsd !== undefined &&
+    parsed.data.systemMonthlyBudgetUsd !== currentSys.monthlyBudgetUsd;
+  const wantsFallbackChange =
+    typeof parsed.data.fallbackEnabled === 'boolean' &&
+    parsed.data.fallbackEnabled !== currentSys.fallbackEnabled;
+
+  if (!canManageSystem && (wantsSystemBudgetChange || wantsFallbackChange)) {
+    return res.status(403).json({
+      errorCode: 'PERMISSION_DENIED',
+      error: 'Only administrators can modify system-wide configuration.',
+    });
+  }
+
   const userUpdates: Record<string, unknown> = {};
   if (parsed.data.name) userUpdates.name = parsed.data.name;
+  if (parsed.data.avatarUrl !== undefined) userUpdates.avatarUrl = parsed.data.avatarUrl;
   if (parsed.data.themePreference) userUpdates.themePreference = parsed.data.themePreference;
+  if (parsed.data.uiLanguage && isSupportedLanguageCode(parsed.data.uiLanguage)) {
+    userUpdates.uiLanguage = parsed.data.uiLanguage;
+  }
+  if (
+    parsed.data.contractAnalysisLanguage &&
+    (parsed.data.contractAnalysisLanguage === 'auto' || isSupportedLanguageCode(parsed.data.contractAnalysisLanguage))
+  ) {
+    userUpdates.contractAnalysisLanguage = parsed.data.contractAnalysisLanguage;
+  }
+  if (
+    parsed.data.assistantResponseLanguage &&
+    (parsed.data.assistantResponseLanguage === 'auto' || isSupportedLanguageCode(parsed.data.assistantResponseLanguage))
+  ) {
+    userUpdates.assistantResponseLanguage = parsed.data.assistantResponseLanguage;
+  }
+  if (parsed.data.appearanceDensity) userUpdates.appearanceDensity = parsed.data.appearanceDensity;
+  if (parsed.data.fontSize) userUpdates.fontSize = parsed.data.fontSize;
+  if (parsed.data.accentColor) userUpdates.accentColor = parsed.data.accentColor;
+  if (typeof parsed.data.sidebarCollapsed === 'boolean') userUpdates.sidebarCollapsed = parsed.data.sidebarCollapsed;
+  if (parsed.data.aiDetailLevel) userUpdates.aiDetailLevel = parsed.data.aiDetailLevel;
+  if (parsed.data.analysisDepth) userUpdates.analysisDepth = parsed.data.analysisDepth;
+  if (typeof parsed.data.autoVerification === 'boolean') userUpdates.autoVerification = parsed.data.autoVerification;
+  if (parsed.data.retentionDays !== undefined) userUpdates.retentionDays = parsed.data.retentionDays;
   if (typeof parsed.data.notificationsEnabled === 'boolean') {
     userUpdates.notificationsEnabled = parsed.data.notificationsEnabled;
   }
@@ -2419,22 +3788,24 @@ apiRouter.put('/settings', requireAuth, async (req: AuthenticatedRequest, res) =
 
   const updatedUser = await db.updateById('users', req.user!.id, userUpdates);
 
-  const sysPatch: Record<string, unknown> = {};
-  if (parsed.data.systemMonthlyBudgetUsd !== undefined) {
-    sysPatch.monthlyBudgetUsd = parsed.data.systemMonthlyBudgetUsd;
-  }
-  if (typeof parsed.data.fallbackEnabled === 'boolean') {
-    sysPatch.fallbackEnabled = parsed.data.fallbackEnabled;
-    sysPatch.fallbackConfiguredByUser = true;
-  }
-  if (parsed.data.defaultRoutingPolicy) {
-    sysPatch.defaultRoutingPolicy = parsed.data.defaultRoutingPolicy;
-  }
-  if (parsed.data.defaultAiMode) {
-    sysPatch.defaultAiMode = parsed.data.defaultAiMode;
-  }
-  if (Object.keys(sysPatch).length > 0) {
-    db.updateSystemConfig(sysPatch);
+  if (canManageSystem) {
+    const sysPatch: Record<string, unknown> = {};
+    if (parsed.data.systemMonthlyBudgetUsd !== undefined) {
+      sysPatch.monthlyBudgetUsd = parsed.data.systemMonthlyBudgetUsd;
+    }
+    if (typeof parsed.data.fallbackEnabled === 'boolean') {
+      sysPatch.fallbackEnabled = parsed.data.fallbackEnabled;
+      sysPatch.fallbackConfiguredByUser = true;
+    }
+    if (parsed.data.defaultRoutingPolicy) {
+      sysPatch.defaultRoutingPolicy = parsed.data.defaultRoutingPolicy;
+    }
+    if (parsed.data.defaultAiMode) {
+      sysPatch.defaultAiMode = parsed.data.defaultAiMode;
+    }
+    if (Object.keys(sysPatch).length > 0) {
+      db.updateSystemConfig(sysPatch);
+    }
   }
 
   res.json({

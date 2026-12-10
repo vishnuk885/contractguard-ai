@@ -7,8 +7,38 @@ const UserSchema = new Schema(
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     passwordHash: { type: String, required: true },
-    role: { type: String, enum: ['LEGAL_REVIEWER', 'USER'], default: 'USER', index: true },
+    role: {
+      type: String,
+      enum: [
+        'STANDARD_USER',
+        'LEGAL_REVIEWER',
+        'ORGANIZATION_ADMIN',
+        'SUPER_ADMIN',
+        'ORG_ADMIN',
+        'MANAGER_REVIEWER',
+        'ANALYST',
+        'READ_ONLY_REVIEWER',
+        'USER',
+      ],
+      default: 'STANDARD_USER',
+      index: true,
+    },
+    organizationId: { type: String, default: 'org-default', index: true },
+    organizationName: { type: String, default: 'ContractGuard Enterprise' },
+    status: { type: String, enum: ['ACTIVE', 'SUSPENDED'], default: 'ACTIVE', index: true },
+    avatarUrl: { type: String, default: null },
     themePreference: { type: String, enum: ['light', 'dark', 'system'], default: 'system' },
+    uiLanguage: { type: String, default: 'en' },
+    contractAnalysisLanguage: { type: String, default: 'auto' },
+    assistantResponseLanguage: { type: String, default: 'auto' },
+    appearanceDensity: { type: String, enum: ['comfortable', 'compact'], default: 'comfortable' },
+    fontSize: { type: String, enum: ['sm', 'md', 'lg'], default: 'md' },
+    accentColor: { type: String, enum: ['teal', 'navy', 'emerald', 'indigo'], default: 'teal' },
+    sidebarCollapsed: { type: Boolean, default: false },
+    aiDetailLevel: { type: String, enum: ['concise', 'standard', 'comprehensive'], default: 'standard' },
+    analysisDepth: { type: String, enum: ['fast', 'balanced', 'deep'], default: 'balanced' },
+    autoVerification: { type: Boolean, default: true },
+    retentionDays: { type: Number, default: 365 },
     notificationsEnabled: { type: Boolean, default: true },
     defaultRoutingPolicy: {
       type: String,
@@ -17,6 +47,16 @@ const UserSchema = new Schema(
     },
     defaultAiMode: { type: String, enum: ['auto', 'manual'], default: 'auto' },
     monthlyBudgetUsd: { type: Number, default: 50, min: 0 },
+    emailVerified: { type: Boolean, default: false },
+    emailVerificationTokenHash: { type: String, default: null },
+    emailVerificationExpiresAt: { type: Date, default: null },
+    emailVerificationSentAt: { type: String, default: null },
+    subscriptionPlan: { type: String, enum: ['FREE', 'MONTHLY', 'YEARLY'], default: 'FREE' },
+    subscriptionStatus: {
+      type: String,
+      enum: ['ACTIVE', 'CANCELLED', 'EXPIRED', 'PAST_DUE', 'PENDING_PAYMENT'],
+      default: 'ACTIVE',
+    },
   },
   { timestamps: true }
 );
@@ -27,10 +67,11 @@ const DocumentSchema = new Schema(
     _id: { type: String, required: true },
     ownerId: { type: String, required: true, index: true },
     ownerName: { type: String, required: true },
+    organizationId: { type: String, default: 'org-default', index: true },
     originalName: { type: String, required: true },
     storedName: { type: String, required: true },
     mimeType: { type: String, required: true },
-    extension: { type: String, enum: ['pdf', 'docx', 'txt'], required: true },
+    extension: { type: String, enum: ['pdf', 'docx', 'doc', 'txt'], required: true },
     inputType: { type: String, enum: ['upload', 'text'], default: 'upload', index: true },
     sizeBytes: { type: Number, required: true },
     sha256: { type: String, required: true, index: true },
@@ -40,11 +81,22 @@ const DocumentSchema = new Schema(
     pages: { type: Schema.Types.Mixed, default: [] },
     chunks: { type: Schema.Types.Mixed, default: [] },
     wordCount: { type: Number, required: true },
-    status: { type: String, enum: ['UPLOADED', 'PROCESSING', 'ANALYZED', 'FAILED'], default: 'UPLOADED', index: true },
+    primaryLanguage: { type: String, default: 'en', index: true },
+    languageConfidence: { type: Number, default: 1 },
+    languageDistribution: { type: Schema.Types.Mixed, default: [] },
+    isMixedLanguage: { type: Boolean, default: false },
+    ocrUsed: { type: Boolean, default: false },
+    currentVersion: { type: Number, default: 1 },
+    tags: { type: [String], default: [] },
+    assignedReviewerIds: { type: [String], default: [] },
+    archivedAt: { type: String, default: null },
+    duplicateOfDocumentId: { type: String, default: null },
+    status: { type: String, enum: ['UPLOADED', 'PROCESSING', 'ANALYZED', 'FAILED', 'ARCHIVED'], default: 'UPLOADED', index: true },
   },
   { timestamps: true }
 );
 DocumentSchema.index({ ownerId: 1, createdAt: -1 });
+DocumentSchema.index({ organizationId: 1, createdAt: -1 });
 
 // 3. ContractAnalysis
 const ContractAnalysisSchema = new Schema(
@@ -52,6 +104,7 @@ const ContractAnalysisSchema = new Schema(
     _id: { type: String, required: true },
     documentId: { type: String, required: true, index: true },
     ownerId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
     workflowId: { type: String, required: true },
     status: {
       type: String,
@@ -121,6 +174,14 @@ const ContractAnalysisSchema = new Schema(
     fallbackUsed: { type: Boolean, default: false },
     fallbackDetails: { type: Schema.Types.Mixed, default: null },
     clarificationRequest: { type: Schema.Types.Mixed, default: null },
+    documentTypeDetected: { type: Schema.Types.Mixed, default: null },
+    completenessReport: { type: Schema.Types.Mixed, default: null },
+    fieldProvenance: { type: Schema.Types.Mixed, default: [] },
+    humanReviewRecommended: { type: Boolean, default: false },
+    humanReviewReasons: { type: [String], default: [] },
+    sourceLanguage: { type: String, default: 'en' },
+    analysisOutputLanguage: { type: String, default: 'auto' },
+    languageCapabilitiesNote: { type: String, default: null },
     errorCode: { type: String, default: null },
     errorMessage: { type: String, default: null },
     budgetCheck: { type: Schema.Types.Mixed, default: null },
@@ -154,10 +215,18 @@ const AIWorkflowSchema = new Schema(
 const AIExecutionSchema = new Schema(
   {
     _id: { type: String, required: true },
+    userId: { type: String, default: null, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
+    contractId: { type: String, default: null, index: true },
+    contractVersionId: { type: Schema.Types.Mixed, default: null },
+    conversationId: { type: String, default: null, index: true },
+    parentExecutionId: { type: String, default: null, index: true },
     workflowId: { type: String, index: true },
     analysisId: { type: String, index: true },
     provider: { type: String, required: true, index: true },
     model: { type: String, required: true },
+    requestedProvider: { type: String, default: null },
+    requestedModel: { type: String, default: null },
     operation: { type: String, required: true },
     role: { type: String, enum: ['PRIMARY', 'VERIFIER', 'ADJUDICATOR', 'COMPARE', 'EVAL'], required: true },
     status: { type: String, enum: ['SUCCESS', 'FAILED', 'TIMEOUT', 'VALIDATION_FAILED'], required: true },
@@ -167,12 +236,15 @@ const AIExecutionSchema = new Schema(
     totalTokens: { type: Number, default: null },
     estimatedCostUsd: { type: Number, default: null },
     retryCount: { type: Number, default: 0 },
+    fallbackUsed: { type: Boolean, default: false },
     errorCode: { type: String, default: null },
     errorMessage: { type: String, default: null },
     isEvaluation: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
+AIExecutionSchema.index({ contractId: 1, createdAt: -1 });
+AIExecutionSchema.index({ analysisId: 1, createdAt: -1 });
 
 // 6. VerificationResult
 const VerificationResultSchema = new Schema(
@@ -206,9 +278,13 @@ const ReviewSchema = new Schema(
     documentOwnerId: { type: String, required: true },
     reviewerId: { type: String, required: true, index: true },
     reviewerName: { type: String, required: true },
+    reviewerRole: { type: String, default: 'MANAGER_REVIEWER' },
     decision: { type: String, required: true },
+    previousStatus: { type: String, default: 'PENDING_REVIEW' },
+    newStatus: { type: String, default: 'APPROVED' },
     previousSeverity: { type: String, required: true },
     newSeverity: { type: String, required: true },
+    assignedReviewerId: { type: String, default: null },
     comment: { type: String, required: true },
     justification: { type: String, required: true },
     humanConfirmed: { type: Boolean, required: true },
@@ -220,8 +296,8 @@ const ReviewSchema = new Schema(
 const ReportSchema = new Schema(
   {
     _id: { type: String, required: true },
-    analysisId: { type: String, required: true, index: true },
-    documentId: { type: String, required: true },
+    analysisId: { type: String, default: null, index: true },
+    documentId: { type: String, default: null, index: true },
     ownerId: { type: String, required: true, index: true },
     reportType: { type: String, required: true },
     title: { type: String, required: true },
@@ -235,9 +311,19 @@ const UsageSchema = new Schema(
   {
     _id: { type: String, required: true },
     userId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
+    contractId: { type: String, default: null, index: true },
+    contractVersionId: { type: Schema.Types.Mixed, default: null },
     analysisId: { type: String, default: null, index: true },
+    conversationId: { type: String, default: null, index: true },
+    executionId: { type: String, default: null, index: true },
+    parentExecutionId: { type: String, default: null, index: true },
     provider: { type: String, required: true, index: true },
     model: { type: String, required: true },
+    requestedProvider: { type: String, default: null },
+    requestedModel: { type: String, default: null },
+    actualProvider: { type: String, default: null },
+    actualModel: { type: String, default: null },
     operation: { type: String, required: true },
     usageCategory: {
       type: String,
@@ -246,27 +332,40 @@ const UsageSchema = new Schema(
         'INDEPENDENT_VERIFICATION',
         'THIRD_MODEL_VERIFICATION',
         'DOCUMENT_PROCESSING',
+        'TRANSLATION',
         'EVALUATION',
         'COMPARISON',
+        'ASSISTANT_CHAT',
       ],
       default: 'PRIMARY_ANALYSIS',
       index: true,
     },
+    status: { type: String, enum: ['SUCCESS', 'FAILED', 'TIMEOUT', 'VALIDATION_FAILED'], default: 'SUCCESS', index: true },
+    latencyMs: { type: Number, default: null },
     inputTokens: { type: Number, default: null },
     outputTokens: { type: Number, default: null },
     totalTokens: { type: Number, default: null },
     estimatedTokens: { type: Number, required: true },
-    tokenSource: { type: String, enum: ['REPORTED', 'UNKNOWN'], required: true },
+    tokenSource: { type: String, enum: ['REPORTED', 'ESTIMATED', 'UNKNOWN'], required: true },
     estimatedCostUsd: { type: Number, default: null },
     reportedCostUsd: { type: Number, default: null },
     actualCostUsd: { type: Number, default: null },
+    estimatedCostInr: { type: Number, default: null },
+    actualCostInr: { type: Number, default: null },
+    currency: { type: String, enum: ['USD', 'INR'], default: 'USD' },
     costSource: { type: String, enum: ['ACTUAL', 'ESTIMATED', 'UNKNOWN'], default: 'ESTIMATED' },
     fallbackUsed: { type: Boolean, default: false },
+    isEvaluation: { type: Boolean, default: false },
     pricingVersion: { type: String, required: true },
+    pricingSnapshot: { type: Schema.Types.Mixed, default: null },
+    errorCode: { type: String, default: null },
+    errorMessage: { type: String, default: null },
   },
   { timestamps: true }
 );
 UsageSchema.index({ userId: 1, usageCategory: 1, createdAt: -1 });
+UsageSchema.index({ organizationId: 1, createdAt: -1 });
+UsageSchema.index({ contractId: 1, createdAt: -1 });
 
 // 10. AuditLog
 const AuditLogSchema = new Schema(
@@ -433,6 +532,285 @@ const PricingConfigSchema = new Schema(
 );
 PricingConfigSchema.index({ provider: 1, modelId: 1 }, { unique: true });
 
+// 18. Organization
+const OrganizationSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, required: true, unique: true, index: true },
+    plan: { type: String, enum: ['FREE', 'TEAM', 'ENTERPRISE'], default: 'ENTERPRISE' },
+    defaultLanguage: { type: String, default: 'en' },
+    retentionDays: { type: Number, default: 365 },
+  },
+  { timestamps: true }
+);
+
+// 19. ContractVersion
+const ContractVersionSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    contractId: { type: String, required: true, index: true },
+    ownerId: { type: String, required: true, index: true },
+    versionNumber: { type: Number, required: true },
+    sha256: { type: String, required: true },
+    originalName: { type: String, required: true },
+    wordCount: { type: Number, required: true },
+    pageCount: { type: Number, required: true },
+    changeNote: { type: String, default: 'Initial version' },
+    extractedText: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+ContractVersionSchema.index({ contractId: 1, versionNumber: -1 });
+
+// 20. NLPAnalysis
+const NLPAnalysisSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    contractId: { type: String, required: true, index: true },
+    ownerId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
+    engine: { type: String, required: true },
+    engineVersion: { type: String, required: true },
+    languageDetection: { type: Schema.Types.Mixed, required: true },
+    spellingIssues: { type: Schema.Types.Mixed, default: [] },
+    grammarIssues: { type: Schema.Types.Mixed, default: [] },
+    sentenceFormations: { type: Schema.Types.Mixed, default: [] },
+    readability: { type: Schema.Types.Mixed, required: true },
+    entities: { type: Schema.Types.Mixed, default: [] },
+    clauses: { type: Schema.Types.Mixed, default: [] },
+    semantic: { type: Schema.Types.Mixed, default: {} },
+    nlpRisks: { type: Schema.Types.Mixed, default: [] },
+    missingClauses: { type: Schema.Types.Mixed, default: [] },
+    consistencyChecks: { type: Schema.Types.Mixed, default: [] },
+    limitations: { type: [String], default: [] },
+    overallQualityScore: { type: Number, required: true },
+    languageHealthScore: { type: Number, required: true },
+    legalStructureScore: { type: Number, required: true },
+    processingDurationMs: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+// 21. Translation
+const TranslationSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    contractId: { type: String, required: true, index: true },
+    ownerId: { type: String, required: true, index: true },
+    sourceLanguage: { type: String, required: true },
+    targetLanguage: { type: String, required: true, index: true },
+    scope: { type: String, required: true },
+    sourceHash: { type: String, required: true, index: true },
+    translatedTitle: { type: String, default: '' },
+    translatedSummary: { type: String, default: '' },
+    alignedSegments: { type: Schema.Types.Mixed, default: [] },
+    disclaimers: { type: [String], default: [] },
+    isTranslation: { type: Boolean, default: true },
+    authoritativeLanguage: { type: String, required: true },
+    provider: { type: String, required: true },
+    model: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+// 22. Conversation
+const ConversationSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    userId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
+    contractId: { type: String, default: null, index: true },
+    contractIds: { type: [String], default: [] },
+    contractName: { type: String, default: null },
+    title: { type: String, required: true },
+    responseLanguage: { type: String, default: 'auto' },
+    pinned: { type: Boolean, default: false },
+    messageCount: { type: Number, default: 0 },
+    lastMessageAt: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+ConversationSchema.index({ userId: 1, lastMessageAt: -1 });
+
+// 23. ChatMessage
+const ChatMessageSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    conversationId: { type: String, required: true, index: true },
+    contractId: { type: String, default: null, index: true },
+    userId: { type: String, required: true, index: true },
+    role: { type: String, enum: ['user', 'assistant'], required: true },
+    content: { type: String, required: true },
+    responseLanguage: { type: String, default: 'en' },
+    citations: { type: Schema.Types.Mixed, default: [] },
+    suggestedFollowUps: { type: [String], default: [] },
+    evidenceVerified: { type: Boolean, default: false },
+    provider: { type: String, default: null },
+    model: { type: String, default: null },
+    feedback: { type: String, enum: ['HELPFUL', 'NOT_HELPFUL', null], default: null },
+    feedbackNote: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+
+// 24. IndexedChunk (RAG / Vector Search)
+const IndexedChunkSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    contractId: { type: String, required: true, index: true },
+    ownerId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
+    documentVersion: { type: Number, default: 1 },
+    chunkIndex: { type: Number, required: true },
+    section: { type: String, default: 'General' },
+    heading: { type: String, default: 'Clause' },
+    pageNumber: { type: Number, default: null },
+    startOffset: { type: Number, default: 0 },
+    endOffset: { type: Number, default: 0 },
+    text: { type: String, required: true },
+    language: { type: String, default: 'en' },
+    tokenEstimate: { type: Number, default: 0 },
+    embedding: { type: [Number], default: [] },
+    embeddingModel: { type: String, default: 'gemini-embedding-2' },
+    embeddingDims: { type: Number, default: 0 },
+  },
+  { timestamps: true }
+);
+
+// 25. UserSession
+const UserSessionSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    userId: { type: String, required: true, index: true },
+    userAgent: { type: String, default: '' },
+    ipAddress: { type: String, default: '' },
+    lastActiveAt: { type: String, required: true },
+    revoked: { type: Boolean, default: false },
+  },
+  { timestamps: true }
+);
+
+// 26. LoginHistory
+const LoginHistorySchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    userId: { type: String, default: null, index: true },
+    email: { type: String, required: true, index: true },
+    status: { type: String, enum: ['SUCCESS', 'FAILED'], required: true },
+    ipAddress: { type: String, default: '' },
+    userAgent: { type: String, default: '' },
+    reason: { type: String, default: '' },
+  },
+  { timestamps: true }
+);
+
+// 27. Notification
+const NotificationSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    userId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default' },
+    type: { type: String, enum: ['ANALYSIS', 'NLP', 'REVIEW', 'SYSTEM', 'SECURITY'], default: 'SYSTEM' },
+    title: { type: String, required: true },
+    message: { type: String, required: true },
+    link: { type: String, default: null },
+    read: { type: Boolean, default: false, index: true },
+  },
+  { timestamps: true }
+);
+
+// 28. Subscription
+const SubscriptionSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    userId: { type: String, required: true, index: true },
+    organizationId: { type: String, default: 'org-default', index: true },
+    planCode: { type: String, enum: ['FREE', 'MONTHLY', 'YEARLY'], required: true, index: true },
+    status: {
+      type: String,
+      enum: ['ACTIVE', 'CANCELLED', 'EXPIRED', 'PAST_DUE', 'PENDING_PAYMENT'],
+      required: true,
+      index: true,
+    },
+    billingProvider: { type: String, enum: ['RAZORPAY', 'INTERNAL'], required: true },
+    razorpayOrderId: { type: String, default: null },
+    razorpayPaymentId: { type: String, default: null },
+    razorpaySubscriptionId: { type: String, default: null },
+    currency: { type: String, default: 'INR' },
+    amountInr: { type: Number, required: true },
+    amountPaise: { type: Number, required: true },
+    currentPeriodStart: { type: String, required: true },
+    currentPeriodEnd: { type: String, default: null },
+    cancelAtPeriodEnd: { type: Boolean, default: false },
+    cancelledAt: { type: String, default: null },
+    expiredAt: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+SubscriptionSchema.index({ userId: 1, createdAt: -1 });
+
+// 29. Payment
+const PaymentSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    userId: { type: String, required: true, index: true },
+    subscriptionId: { type: String, required: true, index: true },
+    planCode: { type: String, enum: ['FREE', 'MONTHLY', 'YEARLY'], required: true },
+    billingProvider: { type: String, default: 'RAZORPAY' },
+    razorpayOrderId: { type: String, required: true, index: true },
+    razorpayPaymentId: { type: String, default: null, index: true },
+    razorpaySignatureVerified: { type: Boolean, default: false },
+    currency: { type: String, default: 'INR' },
+    amountInr: { type: Number, required: true },
+    amountPaise: { type: Number, required: true },
+    status: { type: String, enum: ['CREATED', 'CAPTURED', 'FAILED', 'REFUNDED'], required: true, index: true },
+    failureReason: { type: String, default: null },
+    invoiceId: { type: String, default: null },
+    paidAt: { type: String, default: null },
+  },
+  { timestamps: true }
+);
+
+// 30. Invoice
+const InvoiceSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    invoiceNumber: { type: String, required: true, unique: true, index: true },
+    userId: { type: String, required: true, index: true },
+    subscriptionId: { type: String, required: true },
+    paymentId: { type: String, required: true },
+    planCode: { type: String, enum: ['FREE', 'MONTHLY', 'YEARLY'], required: true },
+    currency: { type: String, default: 'INR' },
+    subtotalInr: { type: Number, required: true },
+    taxInr: { type: Number, required: true },
+    totalInr: { type: Number, required: true },
+    status: { type: String, enum: ['PAID', 'VOID'], required: true },
+    issuedAt: { type: String, required: true },
+    periodStart: { type: String, required: true },
+    periodEnd: { type: String, default: null },
+    billingName: { type: String, required: true },
+    billingEmail: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+// 31. WebhookEvent
+const WebhookEventSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    provider: { type: String, default: 'RAZORPAY' },
+    eventKey: { type: String, required: true, unique: true, index: true },
+    eventType: { type: String, required: true, index: true },
+    signatureVerified: { type: Boolean, required: true },
+    processed: { type: Boolean, required: true },
+    status: { type: String, enum: ['PROCESSED', 'IGNORED', 'FAILED'], required: true },
+    payloadSummary: { type: String, required: true },
+    processedAt: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
 export const MongooseModels = {
   User: mongoose.models.User || mongoose.model('User', UserSchema),
   Document: mongoose.models.Document || mongoose.model('Document', DocumentSchema),
@@ -456,4 +834,30 @@ export const MongooseModels = {
     mongoose.models.RoutingDecision || mongoose.model('RoutingDecision', RoutingDecisionSchema),
   PricingConfig:
     mongoose.models.PricingConfig || mongoose.model('PricingConfig', PricingConfigSchema),
+  Organization:
+    mongoose.models.Organization || mongoose.model('Organization', OrganizationSchema),
+  ContractVersion:
+    mongoose.models.ContractVersion || mongoose.model('ContractVersion', ContractVersionSchema),
+  NLPAnalysis:
+    mongoose.models.NLPAnalysis || mongoose.model('NLPAnalysis', NLPAnalysisSchema),
+  Translation:
+    mongoose.models.Translation || mongoose.model('Translation', TranslationSchema),
+  Conversation:
+    mongoose.models.Conversation || mongoose.model('Conversation', ConversationSchema),
+  ChatMessage:
+    mongoose.models.ChatMessage || mongoose.model('ChatMessage', ChatMessageSchema),
+  IndexedChunk:
+    mongoose.models.IndexedChunk || mongoose.model('IndexedChunk', IndexedChunkSchema),
+  UserSession:
+    mongoose.models.UserSession || mongoose.model('UserSession', UserSessionSchema),
+  LoginHistory:
+    mongoose.models.LoginHistory || mongoose.model('LoginHistory', LoginHistorySchema),
+  Notification:
+    mongoose.models.Notification || mongoose.model('Notification', NotificationSchema),
+  Subscription:
+    mongoose.models.Subscription || mongoose.model('Subscription', SubscriptionSchema),
+  Payment: mongoose.models.Payment || mongoose.model('Payment', PaymentSchema),
+  Invoice: mongoose.models.Invoice || mongoose.model('Invoice', InvoiceSchema),
+  WebhookEvent:
+    mongoose.models.WebhookEvent || mongoose.model('WebhookEvent', WebhookEventSchema),
 };

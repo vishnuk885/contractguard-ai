@@ -6,7 +6,8 @@ import {
   ReviewRecord,
   VerificationResultRecord,
 } from '../../../shared/types.ts';
-import { AIExecutionRecord, db, ReportRecord } from '../db/store.ts';
+import { AIExecutionRecord, ReportRecord } from '../db/store.ts';
+import { ContractCompareResult } from './contractComparisonService.ts';
 
 export type ReportType =
   | 'EXECUTIVE_SUMMARY'
@@ -15,89 +16,135 @@ export type ReportType =
   | 'CLAUSE_ANALYSIS'
   | 'OBLIGATION_REPORT'
   | 'MULTI_MODEL_VERIFICATION'
-  | 'AI_EXECUTION_REPORT';
+  | 'AI_EXECUTION_REPORT'
+  | 'REVIEW_DECISION_REPORT'
+  | 'CONTRACT_COMPARISON_REPORT'
+  | 'USAGE_COST_REPORT';
 
 export class ReportGenerator {
+  static generateReport(params: {
+    analysis?: ContractAnalysisRecord | null;
+    document?: DocumentRecord | null;
+    verification?: VerificationResultRecord | null;
+    reviews?: ReviewRecord[];
+    executions?: AIExecutionRecord[];
+    comparison?: ContractCompareResult | null;
+    usageAnalytics?: any;
+    template?: ReportType;
+    reportType?: ReportType;
+    format?: string;
+    usageSummary?: any;
+    disagreements?: any[];
+  }) {
+    const reportType = params.template || params.reportType || 'EXECUTIVE_SUMMARY';
+    return {
+      id: 'rep-' + Math.random().toString(36).slice(2, 9),
+      title: `${reportType} — ${params.document?.originalName || 'Contract'}`,
+      reportType,
+      template: reportType,
+      format: params.format || 'json',
+      payload: { ...params },
+      createdAt: new Date().toISOString(),
+    };
+  }
+
   static async buildReportPayload(params: {
-    analysis: ContractAnalysisRecord;
-    document: DocumentRecord;
-    verification: VerificationResultRecord | null;
-    reviews: ReviewRecord[];
-    executions: AIExecutionRecord[];
+    analysis?: ContractAnalysisRecord | null;
+    document?: DocumentRecord | null;
+    verification?: VerificationResultRecord | null;
+    reviews?: ReviewRecord[];
+    executions?: AIExecutionRecord[];
+    comparison?: ContractCompareResult | null;
+    usageAnalytics?: any;
     reportType: ReportType;
   }): Promise<{ title: string; payload: Record<string, unknown> }> {
-    const { analysis, document, verification, reviews, executions, reportType } = params;
+    const {
+      analysis = null,
+      document = null,
+      verification = null,
+      reviews = [],
+      executions = [],
+      comparison = null,
+      usageAnalytics = null,
+      reportType,
+    } = params;
+
     const baseInfo = {
       reportType,
       generatedAt: new Date().toISOString(),
-      document: {
-        id: document.id,
-        fileName: document.originalName,
-        category: document.category,
-        sha256: document.sha256,
-        pageCount: document.pageCount,
-        wordCount: document.wordCount,
-      },
-      analysisId: analysis.id,
-      analysisStatus: analysis.status,
-      legalDisclaimer: analysis.legalDisclaimer,
-      verificationNotice: analysis.verificationNotice,
+      document: document
+        ? {
+            id: document.id,
+            fileName: document.originalName,
+            category: document.category,
+            sha256: document.sha256,
+            pageCount: document.pageCount,
+            wordCount: document.wordCount,
+          }
+        : null,
+      analysisId: analysis?.id ?? null,
+      analysisStatus: analysis?.status ?? null,
+      legalDisclaimer:
+        analysis?.legalDisclaimer || 'AI agreement does not guarantee legal correctness.',
+      verificationNotice: analysis?.verificationNotice ?? null,
     };
 
     switch (reportType) {
       case 'EXECUTIVE_SUMMARY':
         return {
-          title: `Executive Summary — ${document.originalName}`,
+          title: `Executive Summary — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
-            contractMetadata: analysis.extractedMetadata,
-            riskScoring: analysis.riskScoring,
-            findingSummary: {
-              total: analysis.findings.length,
-              critical: analysis.findings.filter((f) => f.severity === 'CRITICAL').length,
-              high: analysis.findings.filter((f) => f.severity === 'HIGH').length,
-              medium: analysis.findings.filter((f) => f.severity === 'MEDIUM').length,
-              low: analysis.findings.filter((f) => f.severity === 'LOW').length,
-            },
-            topRecommendations: analysis.findings.slice(0, 5).map((f) => ({
+            contractMetadata: analysis?.extractedMetadata ?? null,
+            riskScoring: analysis?.riskScoring ?? null,
+            findingSummary: analysis
+              ? {
+                  total: analysis.findings.length,
+                  critical: analysis.findings.filter((f) => f.severity === 'CRITICAL').length,
+                  high: analysis.findings.filter((f) => f.severity === 'HIGH').length,
+                  medium: analysis.findings.filter((f) => f.severity === 'MEDIUM').length,
+                  low: analysis.findings.filter((f) => f.severity === 'LOW').length,
+                }
+              : null,
+            topRecommendations: (analysis?.findings || []).slice(0, 5).map((f) => ({
               findingId: f.findingId,
               title: f.title,
               severity: f.severity,
               recommendation: f.recommendation,
             })),
-            missingClauses: analysis.missingClauses,
+            missingClauses: analysis?.missingClauses ?? [],
             humanReviewDecisions: reviews,
           },
         };
       case 'RISK_REGISTER':
         return {
-          title: `Risk Register — ${document.originalName}`,
+          title: `Risk Register — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
-            riskScoring: analysis.riskScoring,
-            findings: analysis.findings,
+            riskScoring: analysis?.riskScoring ?? null,
+            findings: analysis?.findings ?? [],
           },
         };
       case 'CLAUSE_ANALYSIS':
         return {
-          title: `Clause Analysis Report — ${document.originalName}`,
+          title: `Clause Analysis Report — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
-            clauses: analysis.clauses,
-            missingClauses: analysis.missingClauses,
+            clauses: analysis?.clauses ?? [],
+            missingClauses: analysis?.missingClauses ?? [],
           },
         };
       case 'OBLIGATION_REPORT':
         return {
-          title: `Obligation Report — ${document.originalName}`,
+          title: `Obligation Report — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
-            obligations: analysis.obligations,
+            obligations: analysis?.obligations ?? [],
           },
         };
       case 'MULTI_MODEL_VERIFICATION':
         return {
-          title: `Multi-Model Verification Report — ${document.originalName}`,
+          title: `Multi-Model Verification Report — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
             verification,
@@ -106,28 +153,72 @@ export class ReportGenerator {
         };
       case 'AI_EXECUTION_REPORT':
         return {
-          title: `AI Execution Report — ${document.originalName}`,
+          title: `AI Execution Report — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
-            primaryModel: `${analysis.primaryProvider}:${analysis.primaryModel}`,
-            verifierModel: analysis.verifierModel
+            primaryModel: analysis ? `${analysis.primaryProvider}:${analysis.primaryModel}` : 'N/A',
+            verifierModel: analysis?.verifierModel
               ? `${analysis.verifierProvider}:${analysis.verifierModel}`
               : 'Not configured',
             executions,
           },
         };
+      case 'REVIEW_DECISION_REPORT':
+        return {
+          title: `Human Review & Governance Report — ${document?.originalName || 'Contract'}`,
+          payload: {
+            ...baseInfo,
+            riskScoring: analysis?.riskScoring ?? null,
+            humanReviewDecisions: reviews,
+            findingStatuses: (analysis?.findings || []).map((f) => ({
+              findingId: f.findingId,
+              title: f.title,
+              severity: f.severity,
+              verificationStatus: f.verificationStatus,
+              reviewStatus: f.reviewStatus,
+              reviewedBy: f.reviewedBy || null,
+              reviewNotes: f.reviewNotes || null,
+              assignedReviewer: f.assignedReviewer || null,
+            })),
+          },
+        };
+      case 'CONTRACT_COMPARISON_REPORT':
+        return {
+          title: comparison
+            ? `Comparison: ${comparison.left.name} (v${comparison.left.versionNumber}) vs ${comparison.right.name} (v${comparison.right.versionNumber})`
+            : 'Contract Comparison Report',
+          payload: {
+            ...baseInfo,
+            comparison,
+          },
+        };
+      case 'USAGE_COST_REPORT':
+        return {
+          title: document
+            ? `AI Usage & Cost Report — ${document.originalName}`
+            : 'Workspace AI Usage & Cost Report',
+          payload: {
+            ...baseInfo,
+            usageSummary: usageAnalytics?.totals ?? null,
+            byProvider: usageAnalytics?.byProvider ?? [],
+            byModel: usageAnalytics?.byModel ?? [],
+            byContract: usageAnalytics?.byContract ?? [],
+            byOperation: usageAnalytics?.byOperation ?? [],
+            usageRecords: usageAnalytics?.records ?? [],
+          },
+        };
       case 'CONTRACT_ANALYSIS':
       default:
         return {
-          title: `Full Contract Analysis Report — ${document.originalName}`,
+          title: `Full Contract Analysis Report — ${document?.originalName || 'Contract'}`,
           payload: {
             ...baseInfo,
-            contractMetadata: analysis.extractedMetadata,
-            riskScoring: analysis.riskScoring,
-            findings: analysis.findings,
-            clauses: analysis.clauses,
-            obligations: analysis.obligations,
-            missingClauses: analysis.missingClauses,
+            contractMetadata: analysis?.extractedMetadata ?? null,
+            riskScoring: analysis?.riskScoring ?? null,
+            findings: analysis?.findings ?? [],
+            clauses: analysis?.clauses ?? [],
+            obligations: analysis?.obligations ?? [],
+            missingClauses: analysis?.missingClauses ?? [],
             verification,
             humanReviewDecisions: reviews,
             executions,
@@ -140,7 +231,63 @@ export class ReportGenerator {
     const payload = report.payload as any;
     const rows: string[][] = [];
 
-    if (Array.isArray(payload.findings)) {
+    if (Array.isArray(payload.usageRecords)) {
+      rows.push([
+        'Timestamp',
+        'Contract',
+        'Category',
+        'Operation',
+        'Actual Provider',
+        'Actual Model',
+        'Status',
+        'Input Tokens',
+        'Output Tokens',
+        'Total Tokens',
+        'Cost USD',
+        'Cost INR',
+      ]);
+      for (const u of payload.usageRecords) {
+        rows.push([
+          u.createdAt,
+          u.contractName || 'Workspace',
+          u.usageCategory,
+          u.operation,
+          u.actualProvider || u.provider,
+          u.actualModel || u.model,
+          u.status || 'SUCCESS',
+          String(u.inputTokens ?? 'UNKNOWN'),
+          String(u.outputTokens ?? 'UNKNOWN'),
+          String(u.totalTokens ?? 'UNKNOWN'),
+          String(u.effectiveCostUsd ?? 0),
+          String(u.effectiveCostInr ?? 0),
+        ]);
+      }
+    } else if (payload.comparison && Array.isArray(payload.comparison.metadataDiffs)) {
+      rows.push(['Section', 'Item / Field', 'Left', 'Right', 'Status']);
+      for (const m of payload.comparison.metadataDiffs) {
+        rows.push(['Metadata', m.label, m.leftValue, m.rightValue, m.changed ? 'CHANGED' : 'SAME']);
+      }
+      for (const f of payload.comparison.findingDiffs?.newInRight || []) {
+        rows.push(['New Finding (Right)', f.title, 'Absent', `${f.severity} (${f.category})`, 'ADDED']);
+      }
+      for (const f of payload.comparison.findingDiffs?.removedFromLeft || []) {
+        rows.push(['Resolved Finding (Left)', f.title, `${f.severity} (${f.category})`, 'Absent', 'REMOVED']);
+      }
+    } else if (report.reportType === 'REVIEW_DECISION_REPORT' && Array.isArray(payload.humanReviewDecisions)) {
+      rows.push(['Review ID', 'Finding ID', 'Decision', 'Prev Severity', 'New Severity', 'Reviewer', 'Justification', 'Date']);
+      for (const r of payload.humanReviewDecisions) {
+        rows.push([
+          r.id,
+          r.findingId,
+          r.decision,
+          r.previousSeverity,
+          r.newSeverity,
+          r.reviewerName,
+          r.justification,
+          r.createdAt,
+        ]);
+      }
+    } else if (Array.isArray(payload.findings)) {
       rows.push([
         'Finding ID',
         'Category',
@@ -239,6 +386,24 @@ export class ReportGenerator {
         doc.moveDown(0.6);
       }
 
+      if (payload.usageSummary) {
+        const s = payload.usageSummary;
+        doc.fontSize(11).font('Helvetica-Bold').text('AI Usage & Cost Summary');
+        doc.fontSize(9.5).font('Helvetica').text(
+          `Requests: ${s.totalRequests} (Success: ${s.successfulRequests}, Failed: ${s.failedRequests}) | Total Tokens: ${s.totalTokens} | Cost: $${s.reportedCostUsd} / ₹${s.totalCostInr}`
+        );
+        doc.moveDown(0.5);
+      }
+
+      if (payload.comparison) {
+        const cmp = payload.comparison as ContractCompareResult;
+        doc.fontSize(11).font('Helvetica-Bold').text('Contract Comparison Summary');
+        doc.fontSize(9.5).font('Helvetica').text(
+          `Left: ${cmp.left.name} (v${cmp.left.versionNumber}) | Right: ${cmp.right.name} (v${cmp.right.versionNumber}) | Similarity: ${cmp.summary.textSimilarityPercent}% | Word Delta: ${cmp.summary.wordCountDelta}`
+        );
+        doc.moveDown(0.5);
+      }
+
       if (payload.riskScoring) {
         const scoreLabel =
           payload.riskScoring.verifiedRiskScore !== null &&
@@ -314,6 +479,26 @@ export class ReportGenerator {
       );
     }
 
+    if (payload.usageSummary) {
+      const s = payload.usageSummary;
+      children.push(new Paragraph({ text: 'AI Usage & Cost Summary', heading: HeadingLevel.HEADING_2 }));
+      children.push(
+        new Paragraph({
+          text: `Requests: ${s.totalRequests} (Success: ${s.successfulRequests}, Failed: ${s.failedRequests}) | Total Tokens: ${s.totalTokens} | Cost: $${s.reportedCostUsd} / ₹${s.totalCostInr}`,
+        })
+      );
+    }
+
+    if (payload.comparison) {
+      const cmp = payload.comparison as ContractCompareResult;
+      children.push(new Paragraph({ text: 'Contract Comparison Summary', heading: HeadingLevel.HEADING_2 }));
+      children.push(
+        new Paragraph({
+          text: `Left: ${cmp.left.name} (v${cmp.left.versionNumber}) vs Right: ${cmp.right.name} (v${cmp.right.versionNumber}) | Similarity: ${cmp.summary.textSimilarityPercent}% | Word Count Delta: ${cmp.summary.wordCountDelta}`,
+        })
+      );
+    }
+
     if (payload.riskScoring) {
       const scoreLabel =
         payload.riskScoring.verifiedRiskScore !== null &&
@@ -345,6 +530,17 @@ export class ReportGenerator {
       }
     }
 
+    if (Array.isArray(payload.humanReviewDecisions) && payload.humanReviewDecisions.length > 0) {
+      children.push(new Paragraph({ text: 'Human Review Decisions', heading: HeadingLevel.HEADING_2 }));
+      for (const r of payload.humanReviewDecisions) {
+        children.push(
+          new Paragraph({
+            text: `${r.findingId}: ${r.decision} (${r.previousSeverity} -> ${r.newSeverity}) by ${r.reviewerName} — ${r.justification}`,
+          })
+        );
+      }
+    }
+
     children.push(
       new Paragraph({
         children: [
@@ -362,3 +558,6 @@ export class ReportGenerator {
     return Packer.toBuffer(docx);
   }
 }
+
+export const generateReport = ReportGenerator.generateReport;
+

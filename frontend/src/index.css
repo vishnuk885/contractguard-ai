@@ -1,88 +1,135 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  --cg-canvas: #F5F7FC;
-  --cg-surface: #FFFFFF;
-  --cg-surface-subtle: #EDF1FA;
-  --cg-navy: #0B1230;
-  --cg-primary: #246BFD;
-  --cg-primary-hover: #1A58E0;
-  --cg-cyan: #19D5E8;
-  --cg-teal: #13C7A5;
-  --cg-violet: #7957FF;
-  --cg-orange: #FF9F43;
-  --cg-ink: #0B1230;
-  --cg-muted: #5A6786;
-  --cg-border: #E2E8F4;
+:root,
+.dark {
+  --cg-bg: #171918;
+  --cg-bg2: #1F2221;
+  --cg-fg: #E6E7E4;
+  --cg-mu: #8E938D;
+  --cg-bd: #303432;
+  --cg-ac: #C2A15F;
+  --cg-acfg: #1A1710;
+  --cg-doc: #1C1F1E;
+  --cg-hi: #E07A70;
+  --cg-hib: #3A2220;
+  --cg-md: #D9A94E;
+  --cg-mdb: #38301A;
+  --cg-lo: #6FB88C;
+  --cg-lob: #1E3327;
+  --cg-radius: 8px;
 
-  --cg-risk-critical: #E5484D;
-  --cg-risk-high: #F97316;
-  --cg-risk-medium: #F5B942;
-  --cg-risk-low: #13A878;
-  --cg-risk-info: #3B82F6;
+  color-scheme: dark;
 }
 
-.dark {
-  --cg-canvas: #070B1E;
-  --cg-surface: #0F1738;
-  --cg-surface-subtle: #15204B;
-  --cg-navy: #0B1230;
-  --cg-primary: #3B82F6;
-  --cg-primary-hover: #246BFD;
-  --cg-cyan: #22D3EE;
-  --cg-teal: #2DD4BF;
-  --cg-violet: #9B7DFF;
-  --cg-orange: #FFB060;
-  --cg-ink: #F1F5FD;
-  --cg-muted: #96A7CC;
-  --cg-border: #1E2A4A;
+html.light {
+  --cg-bg: #F4F3EF;
+  --cg-bg2: #FFFFFF;
+  --cg-fg: #171918;
+  --cg-mu: #5B615A;
+  --cg-bd: #D9DCD6;
+  --cg-ac: #9A7B38;
+  --cg-acfg: #FFFFFF;
+  --cg-doc: #FAFAF7;
+  --cg-hi: #B83B32;
+  --cg-hib: #FCECEB;
+  --cg-md: #9A6B16;
+  --cg-mdb: #FBF3DF;
+  --cg-lo: #246A44;
+  --cg-lob: #E9F4ED;
+  --cg-radius: 8px;
 
-  --cg-risk-critical: #F87171;
-  --cg-risk-high: #FB923C;
-  --cg-risk-medium: #FBBF24;
-  --cg-risk-low: #34D399;
-  --cg-risk-info: #60A5FA;
+  color-scheme: light;
+}
+
+/* Accent palette presets aligned with dark executive aesthetic */
+html[data-accent="navy"] {
+  --cg-ac: #D9A94E;
+  --cg-acfg: #1A1710;
+}
+html.light[data-accent="navy"] {
+  --cg-ac: #9A6B16;
+  --cg-acfg: #FFFFFF;
+}
+html[data-accent="emerald"] {
+  --cg-ac: #6FB88C;
+  --cg-acfg: #102017;
+}
+html.light[data-accent="emerald"] {
+  --cg-ac: #246A44;
+  --cg-acfg: #FFFFFF;
+}
+html[data-accent="indigo"] {
+  --cg-ac: #B8936A;
+  --cg-acfg: #1A1710;
+}
+html.light[data-accent="indigo"] {
+  --cg-ac: #7D5D3B;
+  --cg-acfg: #FFFFFF;
+}
+
+/* Font size scaling */
+html[data-font-size="sm"] {
+  font-size: 14px;
+}
+html[data-font-size="md"] {
+  font-size: 16px;
+}
+html[data-font-size="lg"] {
+  font-size: 17.5px;
+}
+
+/* Density spacing */
+html[data-density="compact"] main {
+  padding-top: 1rem;
+  padding-bottom: 1rem;
 }
 
 @layer base {
   html {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family:
+      'IBM Plex Sans',
+      'Noto Sans',
+      'Noto Sans Arabic',
+      'Noto Sans Devanagari',
+      'Noto Sans Telugu',
+      'Noto Sans Tamil',
+      'Noto Sans Kannada',
+      'Noto Sans Malayalam',
+      'Noto Sans Bengali',
+      'Noto Sans Gurmukhi',
+      'Noto Sans JP',
+      'Noto Sans SC',
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: var(--cg-canvas);
-    color: var(--cg-ink);
-    transition: background-color 200ms ease, color 200ms ease;
+    background-color: var(--cg-bg);
+    color: var(--cg-fg);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
   h1, h2, h3, h4, .font-display, .font-editorial {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family:
+      'IBM Plex Sans',
+      'Noto Sans',
+      'Noto Sans Arabic',
+      'Noto Sans Devanagari',
+      'Noto Sans Telugu',
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
     text-wrap: balance;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.015em;
   }
 
   code, pre, .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
     font-variant-numeric: tabular-nums;
   }
-}
-
-.cg-gradient-primary {
-  background-image: linear-gradient(135deg, #246BFD 0%, #19D5E8 100%);
-}
-
-.cg-gradient-ai {
-  background-image: linear-gradient(135deg, #7957FF 0%, #246BFD 100%);
-}
-
-.cg-gradient-success {
-  background-image: linear-gradient(135deg, #13C7A5 0%, #19D5E8 100%);
-}
-
-.cg-gradient-warm {
-  background-image: linear-gradient(135deg, #FF9F43 0%, #F5B942 100%);
 }
 
 .tabular-nums {

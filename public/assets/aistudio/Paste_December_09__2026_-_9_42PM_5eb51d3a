@@ -1,0 +1,1446 @@
+# CONTRACTGUARDAI
+## ULTIMATE MASTER APPLICATION REPAIR, ENHANCEMENT AND PRODUCTION IMPLEMENTATION
+
+Act as a Principal Software Architect, Senior Full-Stack Engineer, AI/ML Engineer, NLP Engineer, Multilingual Systems Engineer, Database Architect, Cybersecurity Engineer, DevOps Engineer, QA Engineer and Professional SaaS UI/UX Designer.
+
+Your mission is to transform my EXISTING ContractGuardAI repository into a complete, genuinely functional, secure, multilingual, AI-powered contract intelligence and risk assessment platform.
+
+This is a complete existing-application enhancement and repair task.
+
+It is NOT a new project.
+It is NOT a frontend redesign only.
+It is NOT a prototype.
+It is NOT a static dashboard.
+It is NOT a mock application.
+
+You must implement, integrate, repair, test and verify the actual frontend, backend, database, AI services, authorization, NLP, document processing and application workflows.
+
+========================================================
+NON-NEGOTIABLE DEVELOPMENT RULES
+========================================================
+
+1. Inspect the complete existing repository before modifying code.
+2. Understand the current architecture and dependencies.
+3. Preserve existing working functionality.
+4. Preserve existing users, contracts, uploaded files, analysis results, subscriptions and database records.
+5. Do not reset or recreate the database.
+6. Reuse existing authentication, AI gateway, embeddings, NLP, database and storage services where possible.
+7. Do not create duplicate AI services, embedding pipelines, permission systems or usage trackers.
+8. Do not replace real functionality with mock data.
+9. Do not add buttons that have no backend implementation.
+10. Do not silently ignore errors.
+11. Do not claim features are working without executing tests.
+12. Do not expose API keys or secrets.
+13. Fix root causes rather than hiding exceptions.
+14. Do not delete files without checking their dependencies and references.
+15. Do not compromise existing integrations while improving the application.
+
+First create a repository audit and dependency map.
+
+Then implement the improvements systematically.
+
+========================================================
+PHASE 1 — COMPLETE APPLICATION AUDIT
+========================================================
+
+Audit the following:
+
+- Frontend architecture.
+- Backend architecture.
+- Authentication.
+- Authorization.
+- User and organization models.
+- Database collections and relationships.
+- Contract management.
+- File uploads.
+- Document extraction.
+- NLP processing.
+- Language detection.
+- Translation.
+- Embeddings.
+- Vector retrieval.
+- RAG pipeline.
+- AI Assistant.
+- AI providers.
+- Model Registry.
+- Model routing.
+- Multi-model verification.
+- Risk assessment.
+- Review & Approvals.
+- Workflow tracing.
+- Reports.
+- Usage & Costs.
+- Billing and subscriptions.
+- Razorpay.
+- Localization.
+- Audit logging.
+- Security.
+- Testing.
+- Docker.
+- Deployment.
+- Documentation.
+
+Identify and document:
+
+- Broken functions.
+- Incorrect data flows.
+- Inconsistent language behavior.
+- Incorrect API responses.
+- Unnecessary model calls.
+- Incorrect contract retrieval.
+- Irrelevant evidence.
+- Hallucinated findings.
+- Missing authorization.
+- Runtime exceptions.
+- Duplicate records.
+- Broken navigation.
+- Placeholder features.
+- Performance problems.
+- Security issues.
+
+Do not start by rewriting everything.
+
+========================================================
+PHASE 2 — EXACTLY THREE ROLES AND ROLE-WISE AUTHENTICATION
+========================================================
+
+Implement exactly THREE application roles:
+
+1. STANDARD_USER
+2. LEGAL_REVIEWER
+3. ORGANIZATION_ADMIN
+
+Do not introduce a fourth application role.
+
+Create three separate login portals using one centralized authentication backend.
+
+LOGIN 1:
+
+Route:
+/login/user
+
+Title:
+Standard User Login
+
+Redirect:
+/user/dashboard
+
+LOGIN 2:
+
+Route:
+/login/reviewer
+
+Title:
+Legal Reviewer Login
+
+Redirect:
+/reviewer/dashboard
+
+LOGIN 3:
+
+Route:
+/login/admin
+
+Title:
+Administrator Login
+
+Redirect:
+/admin/dashboard
+
+Each login page must include:
+
+- Email.
+- Password.
+- Show/hide password.
+- Forgot password.
+- Sign in.
+- Appropriate registration or account-access information.
+- Localized validation.
+- Loading state.
+- Authentication error messages.
+
+ROLE VALIDATION:
+
+The login portal only specifies the expected role.
+
+After successful credential verification, retrieve the actual assigned role from the backend database.
+
+Reject mismatched roles.
+
+Examples:
+
+- Standard User cannot enter the Reviewer portal.
+- Reviewer cannot enter the Administrator portal.
+- Standard User cannot obtain Administrator permissions by modifying frontend data.
+- Administrator cannot obtain privileges outside their organization.
+
+Never trust role values from:
+
+- Frontend state.
+- localStorage.
+- URL parameters.
+- Request bodies.
+- Client-side permission checks.
+
+PUBLIC REGISTRATION:
+
+- Public registration creates STANDARD_USER accounts only.
+- Legal Reviewer accounts are assigned by authorized administrators.
+- Organization Administrator accounts are provisioned securely.
+- Users cannot promote themselves.
+- Users cannot assign privileged roles to themselves.
+
+Implement secure authentication, password hashing, session management, logout, password reset, account verification and rate limiting.
+
+========================================================
+PHASE 3 — COMPLETE ROLE-WISE NAVIGATION
+========================================================
+
+STANDARD USER:
+
+WORKSPACE
+- Overview Dashboard
+- My Contracts
+- Upload & Analyze
+- ContractGuard AI Assistant
+- Reports
+
+USAGE & BILLING
+- Usage & Costs
+- Billing & Subscriptions
+
+ACCOUNT
+- My Profile
+- Account Settings
+- Help & Support
+
+LEGAL REVIEWER:
+
+WORKSPACE
+- Overview Dashboard
+- Assigned Contracts
+- My Contracts
+- Upload & Analyze
+- ContractGuard AI Assistant
+- Review & Approvals
+- Reports
+
+USAGE & BILLING
+- Usage & Costs
+
+ACCOUNT
+- My Profile
+- Account Settings
+- Help & Support
+
+ORGANIZATION ADMIN:
+
+WORKSPACE
+- Overview Dashboard
+- All Organization Contracts
+- Upload & Analyze
+- ContractGuard AI Assistant
+- Review & Approvals
+- Reports
+
+ORGANIZATION
+- Team & Members
+- Roles & Permissions
+
+USAGE & BILLING
+- Usage & Costs
+- Billing & Subscriptions
+
+GOVERNANCE
+- Audit Logs
+- Organization Settings
+
+ACCOUNT
+- My Profile
+- Account Settings
+
+All three roles must have functional dashboards and role-specific navigation.
+
+========================================================
+PHASE 4 — COMPLETE BACKEND RBAC
+========================================================
+
+Implement centralized permission management.
+
+Required permissions include:
+
+contracts.view_own
+contracts.view_assigned
+contracts.view_organization
+contracts.upload
+contracts.analyze
+contracts.edit_own
+contracts.delete_own
+
+assistant.use
+assistant.view_history
+
+reviews.view_assigned
+reviews.view_organization
+reviews.assign
+reviews.approve
+reviews.reject
+reviews.modify
+reviews.override
+reviews.request_evidence
+reviews.escalate
+
+reports.view_own
+reports.view_assigned
+reports.view_organization
+reports.export
+
+usage.view_own
+usage.view_assigned
+usage.view_organization
+usage.view_costs
+
+billing.view_own
+billing.view_organization
+billing.manage
+
+members.view
+members.invite
+members.update
+members.deactivate
+
+roles.view
+roles.assign
+roles.update
+
+audit.view_organization
+
+settings.view_own
+settings.manage_organization
+
+Implement:
+
+- Authentication middleware.
+- Permission middleware.
+- Organization membership validation.
+- Contract ownership validation.
+- Reviewer assignment validation.
+- Tenant isolation.
+- Protected routes.
+- Protected APIs.
+- Permission-aware UI components.
+- Secure role updates.
+
+Use default-deny authorization.
+
+Every protected API must enforce permissions independently.
+
+Return:
+- 401 for unauthenticated requests.
+- 403 for unauthorized operations.
+- Appropriate non-disclosing responses for inaccessible resources.
+
+========================================================
+PHASE 5 — CRITICAL MULTILINGUAL ARCHITECTURE
+========================================================
+
+THIS IS ONE OF THE HIGHEST-PRIORITY REQUIREMENTS.
+
+The current application has a serious language-consistency problem.
+
+For example:
+
+- Application language selected: Telugu.
+- AI response: Arabic.
+- Some UI elements: English.
+- Other components: Telugu.
+
+This behavior must be completely corrected.
+
+Implement one centralized, application-wide internationalization architecture.
+
+SUPPORTED LANGUAGES:
+
+1. English — en
+2. Spanish — es
+3. French — fr
+4. German — de
+5. Arabic — ar
+6. Chinese — zh
+7. Japanese — ja
+8. Hindi — hi
+9. Telugu — te
+10. Tamil — ta
+11. Kannada — kn
+12. Malayalam — ml
+13. Bengali — bn
+14. Marathi — mr
+15. Punjabi — pa
+
+A. SINGLE APPLICATION LANGUAGE
+
+When a user selects a language, that language must control all user-facing application content.
+
+For example:
+
+If Telugu is selected:
+
+- Login page: Telugu.
+- Registration page: Telugu.
+- Forgot password: Telugu.
+- Authentication errors: Telugu.
+- Dashboard: Telugu.
+- Sidebar: Telugu.
+- Buttons: Telugu.
+- Forms: Telugu.
+- Contract management UI: Telugu.
+- Upload & Analyze: Telugu.
+- AI Assistant interface: Telugu.
+- Review & Approvals: Telugu.
+- Usage & Costs: Telugu.
+- Billing: Telugu.
+- Reports: Telugu.
+- Settings: Telugu.
+- Dialogs: Telugu.
+- Tooltips: Telugu.
+- Toast notifications: Telugu.
+- Loading messages: Telugu.
+- Empty states: Telugu.
+- Error pages: Telugu.
+- Validation messages: Telugu.
+
+The same rule must work for all 15 languages.
+
+No partial translations.
+
+No unexpected English labels in a fully translated interface.
+
+No Arabic text appearing in a Telugu session.
+
+No Telugu text appearing in a Hindi session.
+
+No mixed-language interface caused by different components maintaining independent language settings.
+
+Do not translate proper names, provider names, model IDs, file names or technical identifiers unnecessarily.
+
+B. CENTRALIZED LANGUAGE STATE
+
+Implement a single authoritative language state.
+
+Use the existing i18n architecture if it is reliable; otherwise improve it.
+
+All components must consume the same language configuration.
+
+The language state must persist through:
+
+- Navigation.
+- Page refresh.
+- Login.
+- Logout.
+- New conversations.
+- Contract analysis.
+- Dashboard navigation.
+- Session restoration.
+
+Avoid conflicting language state in separate components.
+
+Remove hardcoded UI strings and replace them with translation keys.
+
+C. AUTHENTICATION LOCALIZATION
+
+Translate every authentication screen.
+
+Include:
+
+- All three role-specific login portals.
+- Registration.
+- Password reset.
+- Email verification.
+- Password validation.
+- Login failures.
+- Role mismatch.
+- Account deactivation.
+- Session expiration.
+- Unauthorized access.
+- Account creation success.
+- Network errors.
+
+Language must be applied before the user logs in.
+
+For logged-in users, load the saved language preference from their profile.
+
+For logged-out users, use a persisted device preference or configured default.
+
+D. TRANSLATION COMPLETENESS
+
+Create a central translation resource for all 15 languages.
+
+Use identical translation keys across all locales.
+
+Implement automated translation-key parity validation.
+
+Do not silently fall back to English for missing production translations.
+
+During development, missing keys must be detected and reported.
+
+Before release, all user-visible keys must have validated translations.
+
+E. ARABIC RTL
+
+Implement full right-to-left layout for Arabic.
+
+Handle:
+
+- Navigation.
+- Forms.
+- Tables.
+- Dialogs.
+- Dropdowns.
+- Charts.
+- Document viewer.
+- AI chat.
+- Buttons.
+- Breadcrumbs.
+
+Do not break number formatting, dates or code blocks.
+
+========================================================
+PHASE 6 — DOCUMENT LANGUAGE AND AI RESPONSE LANGUAGE
+========================================================
+
+The language of the application and the original language of a contract are different concepts.
+
+Keep these three language properties independent:
+
+1. Application UI language.
+2. Original document language.
+3. AI response language.
+
+The application language determines the entire user interface.
+
+The document language is detected automatically.
+
+The AI response language defaults to the currently selected application language.
+
+Allow a user to select a different response language only if that is an explicit user-controlled feature. It must not silently change the application language.
+
+EXAMPLE:
+
+Application language:
+Telugu.
+
+Uploaded document:
+English.
+
+Expected behavior:
+
+- Entire application interface appears in Telugu.
+- Original English document remains unchanged.
+- Extracted legal quotations remain in English.
+- Risk explanations appear in Telugu.
+- Recommendations appear in Telugu.
+- Evidence is displayed in the original language.
+- A Telugu translation may appear alongside the original evidence when requested.
+
+Another example:
+
+Application language:
+Hindi.
+
+Uploaded document:
+Arabic.
+
+Expected behavior:
+
+- Entire interface appears in Hindi.
+- Original Arabic evidence remains unchanged.
+- Risk explanations appear in Hindi.
+- Legal translations are clearly identified as translations.
+
+Never overwrite or modify original legal text during translation.
+
+========================================================
+PHASE 7 — ADVANCED MULTILINGUAL NLP
+========================================================
+
+Implement contextual contract understanding for all 15 supported languages, subject to actual model and NLP capability.
+
+Pipeline:
+
+1. File ingestion.
+2. PDF/DOCX/TXT extraction.
+3. Text and table extraction.
+4. Heading and section preservation.
+5. Page reference preservation.
+6. Automatic language detection.
+7. Mixed-language detection.
+8. Language-aware normalization.
+9. Sentence segmentation.
+10. Contextual word disambiguation.
+11. Named entity recognition.
+12. Coreference resolution.
+13. Negation detection.
+14. Modality detection.
+15. Semantic analysis.
+16. Dependency relationships.
+17. Legal clause classification.
+18. Obligation extraction.
+19. Risk identification.
+20. Evidence verification.
+21. Risk scoring.
+22. Localized report generation.
+
+Understand:
+
+- Shall versus May.
+- Must versus Should.
+- Not versus Unless.
+- Except versus Including.
+- Before versus After.
+- Subject to versus Notwithstanding.
+- Termination versus Expiration.
+- Liability versus Indemnification.
+- Permission versus Obligation.
+- Conditional versus unconditional obligations.
+
+Never lose legal meaning during normalization or translation.
+
+Preserve dates, monetary values, percentages, negation, exceptions, deadlines, conditions and party names.
+
+Do not claim a language is fully supported if its extraction, analysis or translation pipeline has not been validated.
+
+========================================================
+PHASE 8 — CRITICAL AI ASSISTANT REPAIR
+========================================================
+
+The current AI Assistant has important functional problems.
+
+Examples:
+
+User asks:
+"What is AI?"
+
+Current incorrect behavior:
+"The contract excerpts provided do not contain any definition of AI."
+
+This is incorrect for a general knowledge question.
+
+Implement an intelligent query classification system.
+
+CLASSIFY QUESTIONS INTO:
+
+1. GENERAL KNOWLEDGE.
+2. SELECTED CONTRACT QUESTIONS.
+3. PORTFOLIO QUESTIONS.
+4. CROSS-CONTRACT COMPARISON.
+5. FOLLOW-UP QUESTIONS.
+6. RISK QUESTIONS.
+7. CLAUSE EXPLANATION.
+8. OBLIGATION AND DEADLINE QUESTIONS.
+9. UNSUPPORTED OR AMBIGUOUS QUESTIONS.
+
+GENERAL KNOWLEDGE:
+
+Example:
+"What is AI?"
+
+Expected:
+Provide a normal, accurate explanation of artificial intelligence in the selected response language.
+
+Do not search unrelated contracts.
+
+Do not claim the term is absent from a contract unless the user explicitly asks about a contract.
+
+CONTRACT QUESTIONS:
+
+Example:
+"What is the termination period in this agreement?"
+
+Expected:
+Search the selected contract only.
+
+Retrieve the relevant termination clauses.
+
+Explain using supporting evidence.
+
+If no evidence is available, clearly state that it was not found in the selected document.
+
+PORTFOLIO QUESTIONS:
+
+Example:
+"Which of my contracts has the highest liability risk?"
+
+Expected:
+Search only contracts the authenticated user is authorized to access.
+
+Compare supported findings across the permitted portfolio.
+
+Show contract names and supporting evidence.
+
+CROSS-CONTRACT COMPARISON:
+
+Compare only explicitly selected or authorized contracts.
+
+Do not accidentally combine unrelated clauses.
+
+FOLLOW-UP QUESTIONS:
+
+Maintain the selected conversation context.
+
+Do not unexpectedly switch contract scope or language.
+
+========================================================
+PHASE 9 — REPAIR RAG AND EVIDENCE RETRIEVAL
+========================================================
+
+Implement a reliable contract-aware RAG system.
+
+Workflow:
+
+User Query
+→ Authentication
+→ Authorization
+→ Query Classification
+→ Scope Resolution
+→ Language Detection
+→ Query Embedding
+→ Semantic Retrieval
+→ Keyword Retrieval
+→ Reranking
+→ Context Assembly
+→ AI Generation
+→ Evidence Validation
+→ Localized Response
+→ Conversation Persistence.
+
+CRITICAL REQUIREMENTS:
+
+A. CONTRACT SCOPE
+
+Support:
+
+- All authorized portfolio.
+- One selected contract.
+- Multiple explicitly selected contracts.
+- Conversation-specific contract scope.
+
+Display the active scope clearly.
+
+Do not mix unrelated contracts.
+
+B. RETRIEVAL QUALITY
+
+The current application sometimes displays weakly related evidence with low similarity scores.
+
+Improve:
+
+- Clause-aware chunking.
+- Semantic retrieval.
+- Keyword retrieval.
+- Metadata filtering.
+- Reranking.
+- Relevance thresholds.
+- Duplicate removal.
+- Context selection.
+
+Each chunk must preserve:
+
+- Contract ID.
+- Document ID.
+- Document version.
+- Contract title.
+- Section.
+- Clause number.
+- Page number.
+- Original language.
+- Organization ID.
+- Authorized owner/scope.
+
+C. EVIDENCE VALIDATION
+
+Before presenting a contract-specific finding:
+
+1. Confirm the contract identity.
+2. Confirm the correct document version.
+3. Confirm the clause.
+4. Verify the quotation against the original extracted text.
+5. Confirm the page reference.
+6. Confirm that the evidence supports the interpretation.
+7. Confirm the evidence is accessible to the current user.
+
+Never invent quotations.
+
+Never invent page numbers.
+
+Never invent clause references.
+
+Never present a low-relevance passage as verified evidence.
+
+D. NO EVIDENCE CASE
+
+If evidence is insufficient:
+
+Respond in the selected language:
+
+"Insufficient supporting evidence was found in the selected document."
+
+Do not generate an unsupported legal conclusion.
+
+E. GENERAL QUESTIONS
+
+General questions must not be forced into contract retrieval.
+
+Use general knowledge when appropriate.
+
+Clearly distinguish general explanations from document-specific findings.
+
+========================================================
+PHASE 10 — AI RESPONSE LANGUAGE ENFORCEMENT
+========================================================
+
+This phase is mandatory.
+
+All AI providers must receive a standardized language and response-format instruction.
+
+The instruction must include:
+
+- Required response language.
+- Required language code.
+- Application language.
+- Document language.
+- Whether original quotations must be preserved.
+- Whether translations are required.
+- Active contract scope.
+- Evidence requirements.
+
+Example:
+
+Application language: Telugu.
+Response language: Telugu.
+Original document language: English.
+
+Instructions:
+
+- Write explanations in Telugu.
+- Write summaries in Telugu.
+- Write risk descriptions in Telugu.
+- Write recommendations in Telugu.
+- Preserve original English quotations exactly.
+- If translated evidence is shown, label it as a translation.
+- Never generate Arabic or another unintended language.
+
+Implement the same mechanism for all 15 languages.
+
+After generation:
+
+1. Detect response language.
+2. Validate language against the requested language.
+3. Check for unintended language mixing.
+4. Check structured output validity.
+5. Validate evidence citations.
+6. Retry or repair noncompliant output.
+7. Return the validated response.
+
+Do not translate:
+- Original quotations.
+- Contract titles where preservation is required.
+- Company names.
+- Personal names.
+- Provider names.
+- Model identifiers.
+- Technical IDs.
+
+Use language-aware validation rather than naive checks that reject proper nouns or preserved quotations.
+
+If a provider repeatedly returns the wrong language, record the issue and apply a controlled fallback.
+
+Do not silently change the selected language.
+
+========================================================
+PHASE 11 — CONTRACT MANAGEMENT AND WORKSPACE
+========================================================
+
+Implement a complete contract lifecycle.
+
+CONTRACTS:
+
+- Contract listing.
+- Search.
+- Filtering.
+- Sorting.
+- Pagination.
+- Contract ownership.
+- Organization association.
+- Reviewer assignment.
+- Version management.
+- Status management.
+- Secure download.
+- Authorized deletion.
+
+UPLOAD & ANALYZE:
+
+- PDF.
+- DOCX.
+- TXT.
+- File validation.
+- Secure upload.
+- Document extraction.
+- Language detection.
+- Analysis.
+- Processing status.
+- Error recovery.
+
+CONTRACT WORKSPACE:
+
+- Contract Overview.
+- Document Viewer.
+- Contract Summary.
+- Extracted Clauses.
+- NLP Analysis.
+- Obligations & Deadlines.
+- Risk Assessment.
+- Evidence & Verification.
+- AI Assistant.
+- Review History.
+- Export Report.
+
+Do not show Contract Workspace as a duplicate global navigation item.
+
+Open it through the selected contract.
+
+Integrate Verification Center into the relevant contract evidence and verification view.
+
+Integrate Risk Assessment into the dashboard and contract workspace.
+
+Preserve all underlying working functionality.
+
+========================================================
+PHASE 12 — RISK ASSESSMENT
+========================================================
+
+Detect and classify:
+
+- Payment risks.
+- Confidentiality risks.
+- Data protection risks.
+- Intellectual property risks.
+- Indemnification risks.
+- Liability risks.
+- Termination risks.
+- Renewal risks.
+- Warranty risks.
+- Governing law risks.
+- Dispute resolution risks.
+- Force majeure risks.
+- Audit rights risks.
+- Security risks.
+- Subcontracting risks.
+
+Every finding must contain:
+
+- Risk title.
+- Risk category.
+- Severity.
+- Explanation.
+- Affected party.
+- Exact supporting evidence.
+- Section.
+- Clause.
+- Page.
+- Potential impact.
+- Recommendation.
+- Verification status.
+
+Separate:
+- Verified findings.
+- Unverified findings.
+- Missing evidence.
+- AI disagreement.
+- Human decisions.
+
+Do not treat absence of retrieved evidence as proof that a clause is absent.
+
+Distinguish "not found in the extracted text" from "not present in the full contract."
+
+Only supported, verified findings should contribute to the verified risk score.
+
+========================================================
+PHASE 13 — MULTI-MODEL ORCHESTRATION
+========================================================
+
+Preserve existing providers:
+
+- Groq Cloud.
+- Google Gemini.
+- OpenRouter.
+- Ollama Local.
+
+Inspect actual model availability and configuration.
+
+Implement:
+
+- Central Model Registry.
+- Primary model selection.
+- Complexity-based routing.
+- Independent verifier.
+- Fallback.
+- Retries.
+- Timeouts.
+- Rate-limit handling.
+- Provider health checks.
+- Token usage.
+- Cost tracking.
+- Execution logs.
+
+Record requested model and actual executed model.
+
+Never silently substitute a model.
+
+Provider health must distinguish:
+
+- Configured.
+- Healthy.
+- Unavailable.
+- Authentication failed.
+- Rate limited.
+- Model unavailable.
+
+Do not display "4/4 Providers Ready" unless all four have passed an appropriate live health check.
+
+For important findings, implement independent verification.
+
+Compare structured fields and supporting evidence, not only raw text.
+
+Model agreement is not proof of legal correctness.
+
+========================================================
+PHASE 14 — REVIEW & APPROVALS
+========================================================
+
+Implement complete working review workflows.
+
+Actions:
+
+- Assign.
+- Reassign.
+- Approve.
+- Reject.
+- Modify.
+- Override.
+- Request Evidence.
+- Escalate.
+
+Statuses:
+
+- Pending Review.
+- Assigned.
+- In Review.
+- Approved.
+- Rejected.
+- Modified.
+- Overridden.
+- Requires Evidence.
+- Escalated.
+
+Every action must:
+
+- Check backend permissions.
+- Validate reviewer assignment.
+- Enforce separation of duties.
+- Require justification where appropriate.
+- Persist the decision.
+- Update the workflow.
+- Record audit history.
+
+Do not show successful approval messages unless the backend has committed the decision.
+
+========================================================
+PHASE 15 — USAGE & COSTS FOR ALL THREE ROLES
+========================================================
+
+STANDARD USER:
+
+Show personal:
+- Uploads.
+- Analyses.
+- Assistant messages.
+- Token consumption.
+- Estimated AI costs.
+- Storage.
+- Remaining quota.
+- Subscription usage.
+
+LEGAL REVIEWER:
+
+Show personal:
+- Review activity.
+- Document processing.
+- Assistant usage.
+- Token consumption.
+- Estimated processing costs.
+- Usage history.
+
+ORGANIZATION ADMIN:
+
+Show:
+- Organization uploads.
+- Total analyses.
+- Member activity.
+- Contract processing.
+- Provider-wise costs.
+- Model-wise costs.
+- Organization token usage.
+- Storage.
+- Remaining allowances.
+- Subscription usage.
+
+All values must come from real persisted usage events.
+
+Never fabricate statistics.
+
+Separate payment amounts from AI provider costs.
+
+Enforce usage data visibility through backend authorization.
+
+========================================================
+PHASE 16 — BILLING AND SUBSCRIPTIONS
+========================================================
+
+Implement:
+
+- Free.
+- Monthly.
+- Yearly.
+
+Use configurable INR pricing.
+
+Implement Razorpay Test Mode.
+
+Environment variables:
+
+RAZORPAY_KEY_ID
+RAZORPAY_KEY_SECRET
+RAZORPAY_WEBHOOK_SECRET
+PAYMENT_MODE
+
+Implement server-side order creation, signature verification, webhook validation, idempotency and subscription lifecycle.
+
+Do not hardcode secrets.
+
+Do not activate paid plans based only on frontend success.
+
+Free plan must continue to function within its configured limits.
+
+Fix undefined subscription data and runtime exceptions.
+
+========================================================
+PHASE 17 — APPLICATION NAVIGATION AND GOVERNANCE
+========================================================
+
+Consolidate navigation without deleting underlying functionality.
+
+Use:
+
+WORKSPACE
+- Overview Dashboard
+- My Contracts / Assigned Contracts / All Organization Contracts
+- Upload & Analyze
+- ContractGuard AI Assistant
+- Review & Approvals
+- Reports
+
+ADMINISTRATION
+- Team & Members
+- Roles & Permissions
+- Usage & Costs
+- Billing & Subscriptions
+- Audit Logs
+- Settings
+
+AI GOVERNANCE:
+Expose model and evaluation tools only through the appropriate authorized administration interface if they are genuinely required by the existing architecture.
+
+Preserve backend capabilities for:
+
+- Model Registry.
+- Model Comparison.
+- Evaluation Lab.
+- Workflow Trace.
+- Verification.
+- Risk Assessment.
+
+Do not expose these tools to unauthorized roles.
+
+========================================================
+PHASE 18 — COMPLETE UI/UX
+========================================================
+
+Use the existing established palette:
+
+--cg-bg: #171918;
+--cg-bg2: #1F2221;
+--cg-fg: #E6E7E4;
+--cg-mu: #8E938D;
+--cg-bd: #303432;
+--cg-ac: #C2A15F;
+--cg-acfg: #1A1710;
+--cg-doc: #1C1F1E;
+--cg-hi: #E07A70;
+--cg-hib: #3A2220;
+--cg-md: #D9A94E;
+--cg-mdb: #38301A;
+--cg-lo: #6FB88C;
+--cg-lob: #1E3327;
+
+Use IBM Plex Sans and IBM Plex Mono where appropriate.
+
+Requirements:
+
+- Professional legal SaaS design.
+- Consistent typography.
+- Responsive layout.
+- Accessible components.
+- Useful animations.
+- Functional charts.
+- Interactive tables.
+- Clear loading states.
+- Clear error states.
+- Consistent localized components.
+- Arabic RTL.
+- No fake metrics.
+- No dead buttons.
+- No unnecessary decorative elements.
+
+========================================================
+PHASE 19 — SECURITY
+========================================================
+
+Implement:
+
+- Secure authentication.
+- Password hashing.
+- Session protection.
+- Backend RBAC.
+- Tenant isolation.
+- Contract access control.
+- File validation.
+- Secure document storage.
+- Input validation.
+- XSS protection.
+- Injection protection.
+- CORS configuration.
+- CSRF protection where applicable.
+- Rate limiting.
+- Secret management.
+- Prompt injection protection.
+- RAG authorization filtering.
+- Audit logging.
+- Payment verification.
+- Backup and restore procedures.
+
+========================================================
+PHASE 20 — TESTING AND ACCEPTANCE
+========================================================
+
+Create and execute actual tests.
+
+THREE-ROLE TESTING:
+
+Standard User:
+- Login.
+- Dashboard.
+- Contract upload.
+- Analysis.
+- AI Assistant.
+- Reports.
+- Usage & Costs.
+- Billing.
+- Authorization restrictions.
+
+Legal Reviewer:
+- Login.
+- Dashboard.
+- Assigned contracts.
+- Review queue.
+- Evidence.
+- Approval.
+- Rejection.
+- Usage & Costs.
+- Authorization restrictions.
+
+Organization Admin:
+- Login.
+- Dashboard.
+- Team management.
+- Role assignment.
+- Organization contracts.
+- Review assignment.
+- Usage & Costs.
+- Billing.
+- Audit Logs.
+- Organization settings.
+
+LANGUAGE TESTING:
+
+For all 15 languages, test:
+
+- All three login portals.
+- Registration.
+- Password reset.
+- Dashboard.
+- Navigation.
+- Contract pages.
+- Upload & Analyze.
+- AI Assistant.
+- Review & Approvals.
+- Usage & Costs.
+- Billing.
+- Reports.
+- Settings.
+- Errors.
+- Notifications.
+- Empty states.
+
+Verify:
+- No unexpected language mixing.
+- No missing translation keys.
+- AI response language matches selected language.
+- Original legal quotations remain unchanged.
+- Arabic RTL works.
+- Language persists after refresh and login.
+
+AI TESTING:
+
+Test:
+1. What is AI?
+2. What is risk?
+3. Explain this contract.
+4. What is the termination period?
+5. Give the top three risks.
+6. Explain the liability clause.
+7. What are the payment deadlines?
+8. Compare two selected contracts.
+9. Which contract has the highest verified risk?
+10. What evidence supports this finding?
+
+For every test, verify correct query classification, contract scope, retrieval, evidence, response language and answer accuracy.
+
+RAG TESTING:
+
+- Unrelated question must not return irrelevant contract citations.
+- Selected-contract questions must not retrieve unrelated contracts.
+- Portfolio questions must respect authorization.
+- Weak evidence must not be labelled verified.
+- Quotations must match source text.
+- Page and clause references must be validated.
+- Missing evidence must produce a transparent answer.
+
+SECURITY TESTING:
+
+- Wrong-role portal access.
+- Unauthorized API requests.
+- Direct URL access.
+- Modified localStorage.
+- Cross-tenant access.
+- Unauthorized contract downloads.
+- Privilege escalation.
+- Reviewer self-approval.
+- Expired sessions.
+- Unauthorized billing changes.
+
+Never fabricate test results.
+
+========================================================
+PHASE 21 — DOCKER, DEVOPS AND DOCUMENTATION
+========================================================
+
+Inspect the actual stack.
+
+Implement appropriate:
+
+- Frontend Dockerfile.
+- Backend Dockerfile.
+- Docker Compose.
+- .dockerignore.
+- .env.example.
+- GitHub Actions YAML.
+- Health checks.
+- Multi-stage builds.
+- Non-root containers.
+- CI testing.
+- Build validation.
+- Dependency scanning.
+
+Create a comprehensive README covering:
+
+- Project overview.
+- Architecture.
+- Technologies actually used.
+- Three-role authentication.
+- RBAC.
+- Database.
+- NLP.
+- Multilingual processing.
+- RAG.
+- AI orchestration.
+- Verification.
+- Risk assessment.
+- Review workflows.
+- Usage and costs.
+- Billing.
+- Security.
+- Testing.
+- Docker.
+- Deployment.
+- Troubleshooting.
+
+Do not invent technologies or deployment results.
+
+========================================================
+PHASE 22 — FINAL DELIVERY REQUIREMENTS
+========================================================
+
+Do not stop after creating login pages or translating the dashboard.
+
+The actual application must work end to end.
+
+Provide a final implementation report containing:
+
+1. Initial audit findings.
+2. Root causes of major faults.
+3. Final architecture.
+4. Three role-wise login routes.
+5. Three role-wise dashboard routes.
+6. Complete permission matrix.
+7. Backend authorization implementation.
+8. Language architecture.
+9. Fifteen-language coverage results.
+10. Authentication localization results.
+11. AI response language enforcement.
+12. Document-language processing results.
+13. NLP improvements.
+14. RAG improvements.
+15. Evidence validation results.
+16. AI Assistant improvements.
+17. Risk analysis improvements.
+18. Multi-model verification.
+19. Review workflow.
+20. Usage & Costs implementation for all three roles.
+21. Billing and Razorpay status.
+22. Security improvements.
+23. Docker and CI/CD changes.
+24. Files created and modified.
+25. Database migrations.
+26. Actual tests executed and results.
+27. Remaining external dependencies.
+28. Remaining limitations.
+
+FINAL ACCEPTANCE RULE:
+
+The project is complete only when the implemented workflows are connected to the real backend and database, permissions are enforced server-side, language consistency is validated across the application, AI answers respect the selected language, and evidence is verified against the original documents.
+
+Do not hide incomplete features.
+
+Do not claim 100% language or application coverage without actual test evidence.
+
+Prioritize correctness, security, multilingual consistency, evidence accuracy, and reliability over superficial appearance.

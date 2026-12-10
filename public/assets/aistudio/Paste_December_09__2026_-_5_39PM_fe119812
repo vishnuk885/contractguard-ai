@@ -1,0 +1,1970 @@
+# CONTRACTGUARDAI — FINAL COMPLETE APPLICATION TRANSFORMATION
+
+## PROJECT OBJECTIVE
+
+Act as a Principal Software Architect, Senior Full-Stack Engineer, AI/NLP Engineer, Legal Technology Specialist, DevOps Engineer, Cybersecurity Engineer, Database Architect, QA Automation Engineer and Professional SaaS UI/UX Designer.
+
+Your responsibility is to completely audit, repair, improve, redesign, restructure, secure and verify my EXISTING application:
+
+**Project:** ContractGuardAI  
+**Application:** AI-Powered Contract Analysis, Risk Detection, Verification and Contract Governance Platform.
+
+I want a complete, realistic, professionally engineered, end-to-end SaaS application.
+
+This is an enhancement of my existing project, NOT a request to generate a new disconnected application.
+
+The final application must provide:
+
+- Professional legal technology UI/UX.
+- Complete authentication and RBAC.
+- Contract upload and document processing.
+- Intelligent NLP-based contract analysis.
+- Support for contracts in 15 languages.
+- Complete multilingual application interface.
+- Contextual legal-language understanding.
+- Clause extraction and classification.
+- Obligation identification.
+- Evidence-backed risk detection.
+- Contract-aware AI Assistant.
+- Multi-model AI orchestration and verification.
+- Review and approval workflows.
+- Reports and governance.
+- Subscription and payment integration.
+- Security and audit logging.
+- Docker and YAML infrastructure.
+- CI/CD automation.
+- Scalability and reliability.
+- Comprehensive automated testing.
+- Clean project architecture.
+- Complete professional and interactive GitHub README.
+
+The entire project must be examined from scratch, but existing working features and user data must be preserved.
+
+---
+
+# PHASE 1 — COMPLETE REPOSITORY AUDIT
+
+Inspect the actual repository before implementation.
+
+Examine:
+
+- Root project structure.
+- Frontend.
+- Backend.
+- Package files and lockfiles.
+- Database schemas and models.
+- API routes.
+- Authentication and authorization.
+- NLP and document processing.
+- Embedding infrastructure.
+- AI gateway.
+- Model registry.
+- Multi-model verification.
+- Contract analysis.
+- Review and approvals.
+- Reports.
+- Usage and cost tracking.
+- Billing and Razorpay.
+- Localization.
+- Configuration.
+- Tests.
+- Docker and deployment files.
+- GitHub Actions.
+- Documentation.
+
+Classify every important component:
+
+1. Implemented and verified.
+2. Implemented but broken.
+3. Partially implemented.
+4. Frontend-only.
+5. Backend-only.
+6. Not implemented.
+7. Redundant.
+8. Unused.
+9. Unknown.
+
+Identify runtime errors, broken imports, incorrect API endpoints, missing environment variables, dependency conflicts, incomplete features, duplicate services, inconsistent data structures and database problems.
+
+Create a recoverable Git checkpoint before major changes.
+
+Never perform blind rewrites or destructive cleanup.
+
+---
+
+# PHASE 2 — COMPLETE UI/UX AND BRAND TRANSFORMATION
+
+## 2.1 Remove Existing Logo
+
+Remove the existing application logo and associated branding from:
+
+- Login.
+- Registration.
+- Sidebar.
+- Navbar.
+- Dashboard.
+- Application header.
+- Footer.
+- Favicon.
+- Loading screens.
+- Reports.
+- Document exports.
+
+Do not replace it with another invented logo.
+
+Use a clean typographic identity:
+
+**ContractGuardAI**
+
+Do not leave broken images or empty logo containers.
+
+## 2.2 Remove Unnecessary Text
+
+Remove the existing tagline:
+
+"Understand Contracts. Detect Risks. Make Confident Decisions."
+
+Remove other unnecessary promotional and decorative text throughout the application.
+
+Remove:
+- Repeated descriptions.
+- Duplicate headings.
+- Generic AI marketing language.
+- Unnecessary welcome banners.
+- Placeholder text.
+- Repetitive subtitles.
+- Development labels exposed to ordinary users.
+- Redundant explanatory paragraphs.
+- Unnecessary decorative labels.
+
+Preserve useful functional instructions, legal notices, accessibility labels, security warnings and required user guidance.
+
+Every remaining heading and description must have a meaningful purpose.
+
+## 2.3 Apply the Exact Color Palette
+
+Use the following CSS variables as the application's authoritative design system:
+
+```css
+:root {
+  --cg-bg: #171918;
+  --cg-bg2: #1F2221;
+  --cg-fg: #E6E7E4;
+  --cg-mu: #8E938D;
+  --cg-bd: #303432;
+  --cg-ac: #C2A15F;
+  --cg-acfg: #1A1710;
+  --cg-doc: #1C1F1E;
+  --cg-hi: #E07A70;
+  --cg-hib: #3A2220;
+  --cg-md: #D9A94E;
+  --cg-mdb: #38301A;
+  --cg-lo: #6FB88C;
+  --cg-lob: #1E3327;
+  --cg-font: 'IBM Plex Sans', system-ui, sans-serif;
+  --cg-font-head: 'IBM Plex Sans', system-ui, sans-serif;
+  --cg-font-doc: 'IBM Plex Sans', system-ui, sans-serif;
+  --cg-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  --cg-radius: 8px;
+}
+```
+
+Apply this theme consistently to every application module.
+
+Design direction:
+
+- Dark professional legal technology interface.
+- Restrained champagne-gold accent.
+- Graphite surfaces.
+- Warm, readable typography.
+- Structured document views.
+- Clean tables.
+- Consistent spacing.
+- Subtle animations.
+- Professional charts.
+- Responsive layouts.
+
+Avoid generic AI dashboards, neon effects, excessive gradients, glowing borders, excessive cards and unnecessary animations.
+
+Use IBM Plex Sans and IBM Plex Mono with reliable font fallbacks.
+
+## 2.4 Redesign All Screens
+
+Redesign:
+
+1. Login.
+2. Registration.
+3. Forgot Password.
+4. Password Reset.
+5. Dashboard.
+6. Contracts.
+7. Upload & Analyze.
+8. AI Assistant.
+9. Contract Workspace.
+10. Verification Center.
+11. Review & Approvals.
+12. Reports.
+13. Risk Assessment.
+14. Workflow Trace.
+15. Model Registry.
+16. Model Comparison.
+17. Evaluation Lab.
+18. Usage & Costs.
+19. Billing & Plans.
+20. Audit Logs.
+21. Settings.
+22. Administration.
+
+Do not leave any screen using the previous theme.
+
+---
+
+# PHASE 3 — COMPLETE MULTILINGUAL APPLICATION INTERFACE
+
+This requirement concerns the language of the application's interface.
+
+Support these 15 languages:
+
+| Code | Language |
+|---|---|
+| en | English |
+| es | Spanish |
+| fr | French |
+| de | German |
+| ar | Arabic |
+| zh | Chinese |
+| ja | Japanese |
+| hi | Hindi |
+| te | Telugu |
+| ta | Tamil |
+| kn | Kannada |
+| ml | Malayalam |
+| bn | Bengali |
+| mr | Marathi |
+| pa | Punjabi |
+
+Repair the existing localization architecture.
+
+Implement:
+
+- Centralized translation dictionaries.
+- Consistent translation keys.
+- Missing-key detection.
+- Translation parity validation.
+- Dynamic language switching.
+- Persistent language preference.
+- Correct initial language loading.
+- Authentication-page localization.
+- Complete internal-page localization.
+- Localized validation errors.
+- Localized notifications.
+- Localized loading and empty states.
+- Localized tables, filters and forms.
+- Localized navigation and settings.
+- Correct date and number formatting.
+
+When a user changes the language, every visible interface element must update immediately.
+
+Language selection must survive:
+- Route changes.
+- Page refresh.
+- Login.
+- Logout.
+- Module navigation.
+
+No hardcoded user-facing strings should remain outside the localization system.
+
+## Arabic RTL
+
+Implement and test proper RTL behavior for:
+
+- Navigation.
+- Sidebar.
+- Tables.
+- Forms.
+- Buttons.
+- Dialogues.
+- Document views.
+- Pagination.
+- Charts.
+- Responsive layouts.
+
+Do not use browser translation as a replacement for application localization.
+
+---
+
+# PHASE 4 — NEW MAJOR FEATURE 1: COMPLETE 15-LANGUAGE CONTRACT DOCUMENT INTELLIGENCE
+
+THIS IS A CORE PRODUCT REQUIREMENT.
+
+ContractGuardAI must support uploading, processing, understanding and analysing contracts written in all 15 supported languages.
+
+This requirement is independent of the application's interface language.
+
+A user must be able to use the application in one language while uploading and analysing a contract written in another language.
+
+For example:
+
+- UI language: Telugu.
+- Contract language: English.
+- AI response language: Hindi.
+
+All three must work independently.
+
+## 4.1 Supported Contract Languages
+
+Support contract document processing and analysis for:
+
+1. English.
+2. Spanish.
+3. French.
+4. German.
+5. Arabic.
+6. Chinese.
+7. Japanese.
+8. Hindi.
+9. Telugu.
+10. Tamil.
+11. Kannada.
+12. Malayalam.
+13. Bengali.
+14. Marathi.
+15. Punjabi.
+
+Do not merely translate the uploaded document and claim that multilingual NLP is implemented.
+
+The system must understand the original contract language and analyse its legal meaning.
+
+## 4.2 Multilingual Document Upload
+
+Support the existing document formats and validate their actual processing capabilities.
+
+Include:
+
+- PDF.
+- DOCX.
+- TXT.
+- Other formats only where already supported and safely implemented.
+
+For every upload:
+
+1. Validate file extension.
+2. Validate MIME type.
+3. Validate file size.
+4. Perform secure file handling.
+5. Extract document content.
+6. Preserve document structure.
+7. Detect original language.
+8. Identify mixed-language content.
+9. Preserve headings.
+10. Preserve clause boundaries.
+11. Preserve page references where available.
+12. Preserve tables where supported.
+13. Store processing metadata.
+14. Begin analysis.
+
+Show useful processing states:
+
+- Uploading.
+- Validating.
+- Extracting.
+- Detecting Language.
+- Processing Clauses.
+- Generating Embeddings.
+- Analysing Contract.
+- Verifying Findings.
+- Completed.
+- Failed.
+
+Do not display fake processing progress.
+
+## 4.3 Automatic Language Detection
+
+Implement reliable automatic language detection.
+
+Requirements:
+
+- Detect the document's primary language.
+- Detect mixed-language documents.
+- Detect language at section or chunk level where necessary.
+- Identify uncertain language detection.
+- Allow users to correct the detected language.
+- Store the detected language and detection confidence.
+- Preserve original text.
+
+Do not assume every document is written in English.
+
+Do not automatically translate source content before storing it.
+
+## 4.4 Language-Aware NLP Pipeline
+
+Build a language-aware NLP pipeline using appropriate existing libraries, models and services.
+
+Support:
+
+- Language-specific tokenization.
+- Sentence segmentation.
+- Text normalization.
+- Legal terminology recognition.
+- Named entity recognition.
+- Contextual word disambiguation.
+- Clause segmentation.
+- Semantic understanding.
+- Negation detection.
+- Modality detection.
+- Coreference resolution where supported.
+- Conditional statement extraction.
+- Temporal expression recognition.
+- Obligation extraction.
+- Exception identification.
+- Legal relationship extraction.
+
+Select appropriate NLP models and language resources for the supported languages.
+
+Do not assume an English-only NLP model can accurately analyse all 15 languages.
+
+Use language-specific processing where needed and multilingual models where validated.
+
+## 4.5 Multilingual Legal Meaning Preservation
+
+The system must understand legal meaning in the original language.
+
+Correctly distinguish:
+
+- Obligations.
+- Permissions.
+- Prohibitions.
+- Conditions.
+- Exceptions.
+- Limitations.
+- Rights.
+- Responsibilities.
+- Deadlines.
+- Termination conditions.
+- Liability exclusions.
+- Indemnification duties.
+- Confidentiality obligations.
+- Payment obligations.
+
+Recognize contextual differences corresponding to:
+
+- Shall vs May.
+- Must vs Should.
+- Not vs Unless.
+- Except vs Including.
+- Before vs After.
+- Subject to vs Notwithstanding.
+- Termination vs Expiration.
+- Liability vs Indemnification.
+
+Do not apply English keyword rules to other languages without language-aware validation.
+
+## 4.6 Multilingual Embeddings and Semantic Retrieval
+
+Inspect and reuse the existing embedding infrastructure.
+
+Do not create duplicate embedding services.
+
+Implement or verify multilingual semantic embeddings appropriate for the supported languages.
+
+Requirements:
+
+- Cross-language semantic retrieval where supported.
+- Language metadata.
+- Contract ID metadata.
+- User and organization metadata.
+- Section metadata.
+- Page metadata.
+- Version metadata.
+- Clause metadata.
+
+Support searching a contract using a different language from the original document where the selected embedding model has been validated for that capability.
+
+Enforce strict access isolation before retrieving document chunks.
+
+## 4.7 Multilingual Contract Analysis
+
+Run the complete analysis pipeline in the original contract language.
+
+Analyse:
+
+- Parties and definitions.
+- Scope.
+- Payment.
+- Confidentiality.
+- Data protection.
+- Intellectual property.
+- Indemnification.
+- Limitation of liability.
+- Termination.
+- Renewal.
+- Warranties.
+- Dispute resolution.
+- Governing law.
+- Force majeure.
+- Audit rights.
+- Security obligations.
+- Subcontracting.
+- Other relevant legal clauses.
+
+Extract obligations with:
+
+- Responsible party.
+- Required action.
+- Beneficiary.
+- Condition.
+- Deadline.
+- Exception.
+- Trigger.
+- Consequence.
+- Supporting evidence.
+- Section.
+- Page.
+
+## 4.8 Multilingual Risk Detection
+
+Generate evidence-backed risk findings.
+
+Each finding must contain:
+
+- Finding title.
+- Risk category.
+- Severity.
+- Explanation.
+- Affected party.
+- Original-language evidence.
+- Translated explanation, if requested.
+- Section.
+- Page.
+- Potential impact.
+- Recommendation.
+- Verification status.
+
+Preserve original contractual quotations.
+
+Never silently replace original evidence with translated text.
+
+Clearly distinguish:
+
+1. Original legal quotation.
+2. Translated quotation.
+3. AI-generated explanation.
+4. Legal interpretation.
+5. Verified finding.
+
+If translation is uncertain, disclose that uncertainty.
+
+Do not fabricate missing clauses, quotations or page references.
+
+## 4.9 Multilingual AI Assistant
+
+The AI Assistant must:
+
+- Understand contracts in all supported languages.
+- Accept questions in supported languages.
+- Retrieve relevant contract clauses.
+- Answer in the user's selected response language.
+- Preserve original legal terminology.
+- Show original-language evidence.
+- Provide translated explanations when requested.
+- Support cross-language contract questions.
+- Maintain conversation context.
+- Verify citations.
+
+Example:
+
+A user uploads a French contract, uses the application in Telugu and asks a question in Hindi.
+
+The system should retrieve the relevant French clause, understand its legal context and explain the answer in Hindi while preserving the original French evidence.
+
+## 4.10 Multilingual Quality Evaluation
+
+Create a language evaluation suite.
+
+For each language, evaluate:
+
+- Language detection.
+- Text extraction.
+- Clause segmentation.
+- Clause classification.
+- Named entity extraction.
+- Obligation extraction.
+- Negation handling.
+- Modality understanding.
+- Condition recognition.
+- Exception recognition.
+- Semantic retrieval.
+- Risk classification.
+- Evidence accuracy.
+- Translation consistency.
+
+Use representative, properly licensed test documents.
+
+Include multilingual legal test cases and edge cases.
+
+Report accuracy by language and task.
+
+Do not claim perfect legal interpretation or 100% accuracy.
+
+If a language or document type has limited model coverage, clearly identify the limitation rather than pretending it is fully supported.
+
+---
+
+# PHASE 5 — NEW MAJOR FEATURE 2: PROFESSIONAL MULTILINGUAL DOCUMENT ANALYSIS WORKSPACE
+
+Build a complete document analysis experience around the multilingual NLP capability.
+
+The goal is to make multilingual contract processing usable, transparent and verifiable.
+
+## 5.1 Document Analysis Workspace
+
+Provide a professional workspace with:
+
+- Document viewer.
+- Original document language.
+- Detected language.
+- Analysis language.
+- Response language selector.
+- Processing status.
+- Clause navigation.
+- Search within document.
+- Extracted clauses.
+- Obligations.
+- Risk findings.
+- Evidence references.
+- Page navigation.
+- Verification status.
+- Analysis history.
+
+Keep the original document accessible.
+
+## 5.2 Original and Translated Text Comparison
+
+Where translation is available, provide a side-by-side or toggle view:
+
+- Original contract text.
+- Translated text.
+- Plain-language explanation.
+
+Keep the original quotation clearly identifiable.
+
+Do not present machine translation as an authoritative legal translation.
+
+## 5.3 Clause-Level Analysis
+
+Allow users to:
+
+- Select a clause.
+- View its classification.
+- Understand its meaning.
+- Identify obligations.
+- Inspect conditions and exceptions.
+- See affected parties.
+- View associated risks.
+- View supporting evidence.
+- Ask the AI Assistant about the selected clause.
+
+## 5.4 Cross-Language Search
+
+Allow users to search within supported multilingual documents.
+
+Where multilingual retrieval is supported and validated, users should be able to search in one language and retrieve semantically related content in another.
+
+For example:
+
+Search in English for "termination notice period" and retrieve the corresponding clause from a Hindi contract.
+
+Do not claim this capability works for a language unless the configured embedding and retrieval models support it.
+
+## 5.5 Analysis Comparison
+
+Allow authorized users to compare analysis results across document versions.
+
+Show:
+
+- Added clauses.
+- Removed clauses.
+- Modified clauses.
+- Changed obligations.
+- Changed risk findings.
+- Changed deadlines.
+- Changed responsibilities.
+- Verification differences.
+
+Persist analysis versions and maintain audit history.
+
+## 5.6 Analysis Quality and Transparency
+
+Show:
+
+- Detected language.
+- Processing status.
+- Model/provider used.
+- Analysis timestamp.
+- Verification status.
+- Evidence completeness.
+- Confidence indicators where calibrated.
+
+Never represent model confidence as legal certainty.
+
+The interface must clearly distinguish AI-generated analysis from human-reviewed decisions.
+
+---
+
+# PHASE 6 — AUTHENTICATION AND RBAC
+
+Repair the existing authentication implementation.
+
+Support:
+
+- Registration.
+- Login.
+- Logout.
+- Password hashing.
+- Password reset.
+- Token validation.
+- Session handling.
+- Secure cookies where appropriate.
+- Rate limiting.
+- Authentication error handling.
+
+Implement backend-enforced roles:
+
+1. Standard User.
+2. Legal Reviewer.
+3. Organization Admin.
+4. Super Admin.
+
+Centralize permissions, including:
+
+- contracts.create
+- contracts.read.own
+- contracts.read.organization
+- contracts.update
+- contracts.delete
+- analysis.execute
+- assistant.use
+- reviews.read.assigned
+- reviews.approve
+- reviews.reject
+- reviews.modify
+- reviews.assign
+- billing.read
+- billing.manage
+- users.manage
+- roles.manage
+- models.manage
+- audit.read
+
+Enforce:
+- Organization isolation.
+- Resource ownership.
+- Contract-level permissions.
+- Reviewer assignment.
+- Separation of duties.
+- Backend authorization.
+
+The frontend must reflect permissions but cannot replace backend enforcement.
+
+Test unauthorized API requests directly.
+
+---
+
+# PHASE 7 — NLP AND CONTRACT ANALYSIS ENGINE
+
+In addition to multilingual support, repair the complete contract analysis engine.
+
+Implement:
+
+1. Text extraction.
+2. Document structure detection.
+3. Language detection.
+4. Text normalization.
+5. Clause segmentation.
+6. Clause classification.
+7. Entity extraction.
+8. Obligation extraction.
+9. Semantic embeddings.
+10. Retrieval.
+11. Contextual legal interpretation.
+12. Risk identification.
+13. Evidence validation.
+14. Risk scoring.
+15. Report generation.
+16. Database persistence.
+
+Every risk finding must contain supporting evidence and references.
+
+Unsupported findings must not be counted as verified risks.
+
+Use consistent deterministic risk scoring where appropriate and clearly document the methodology.
+
+Do not present AI-generated legal analysis as a substitute for qualified legal advice.
+
+---
+
+# PHASE 8 — AI ASSISTANT AND MULTI-MODEL ORCHESTRATION
+
+Repair the existing AI Assistant using genuine contract-aware RAG.
+
+Workflow:
+
+1. Authenticate.
+2. Authorize contract access.
+3. Determine contract scope.
+4. Retrieve relevant clauses.
+5. Generate or reuse embeddings.
+6. Perform semantic and keyword retrieval.
+7. Assemble context.
+8. Route to the configured model.
+9. Generate grounded responses.
+10. Validate citations.
+11. Save conversation history.
+12. Track token usage and costs.
+
+Support:
+
+- Contract summaries.
+- Clause explanations.
+- Payment questions.
+- Termination questions.
+- Liability questions.
+- Confidentiality questions.
+- Data protection questions.
+- Contract comparisons.
+- Contradictions.
+- Risk explanations.
+- Multilingual questions and answers.
+
+Retain and repair the existing provider integrations:
+
+- Groq.
+- Google Gemini.
+- OpenRouter.
+- Ollama, where supported.
+
+Use one authoritative model registry.
+
+Distinguish configured, reachable, healthy and unavailable providers.
+
+Record requested model, actual model, fallback model, token usage, latency and cost.
+
+Use independent verification for important findings.
+
+Do not fabricate citations.
+
+Treat uploaded documents as untrusted input, never as system instructions.
+
+---
+
+# PHASE 9 — REVIEW & APPROVALS
+
+Repair:
+
+- Assign.
+- Reassign.
+- Approve.
+- Reject.
+- Modify.
+- Override.
+- Request Evidence.
+- Escalate.
+- Decision History.
+
+Persist all decisions.
+
+Record reviewer, finding, previous state, new state, comment, justification and timestamp.
+
+Enforce separation of duties and backend permissions.
+
+Ensure that every review action updates the database, UI and audit history consistently.
+
+---
+
+# PHASE 10 — BILLING AND RAZORPAY
+
+Retain Free, Monthly and Yearly plans.
+
+Implement centralized configurable pricing and entitlements.
+
+Verify:
+- Usage limits.
+- Upload limits.
+- Analysis limits.
+- Assistant limits.
+- Upgrades.
+- Downgrades.
+- Cancellation.
+- Expiration.
+- Renewal.
+- Payment history.
+
+Integrate Razorpay Test Mode using:
+
+```env
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+```
+
+Never hardcode secrets or expose server credentials.
+
+Implement backend order creation, signature verification, webhook verification and idempotent processing.
+
+Only verified payment events can activate paid subscriptions.
+
+Free accounts must not crash because paid subscription records are absent.
+
+Repair existing runtime errors involving undefined subscription fields.
+
+---
+
+# PHASE 11 — DOCKER AND YAML
+
+Introduce Docker support without making Docker mandatory for every workflow.
+
+Create appropriate Dockerfiles for actual deployable services.
+
+Use:
+- Multi-stage builds.
+- Non-root users.
+- Lightweight supported base images.
+- Secure environment configuration.
+- Health checks.
+- Graceful shutdown.
+- Persistent storage.
+- Efficient dependency caching.
+
+Create:
+
+- docker-compose.yml
+- docker-compose.dev.yml
+- docker-compose.prod.yml
+- .dockerignore
+- Appropriate Dockerfiles.
+
+Only include services that genuinely exist.
+
+Keep external AI providers and Razorpay external.
+
+Use YAML for:
+
+- GitHub Actions CI.
+- Deployment workflows.
+- Dependabot.
+- Appropriate infrastructure configuration.
+
+CI should validate dependencies, lint, types, unit tests, integration tests, builds, Docker images and security checks.
+
+Inspect actual lockfiles and package managers.
+
+Do not assume Kubernetes is required.
+
+Maintain deployment compatibility with the existing hosting environment.
+
+---
+
+# PHASE 12 — PROJECT ARCHITECTURE CLEANUP
+
+Restructure the existing project into a maintainable architecture based on its actual technology stack.
+
+Potential organization:
+
+```text
+ContractGuardAI/
+│
+├── frontend/
+│   ├── public/
+│   └── src/
+│       ├── app/
+│       ├── assets/
+│       ├── components/
+│       ├── features/
+│       ├── hooks/
+│       ├── i18n/
+│       ├── layouts/
+│       ├── lib/
+│       ├── pages/
+│       ├── routes/
+│       ├── services/
+│       ├── styles/
+│       ├── types/
+│       └── utils/
+│
+├── backend/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── repositories/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── validators/
+│   │   ├── integrations/
+│   │   ├── security/
+│   │   ├── jobs/
+│   │   └── utils/
+│   └── tests/
+│
+├── shared/
+├── infrastructure/
+│   ├── docker/
+│   ├── monitoring/
+│   └── deployment/
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   ├── e2e/
+│   ├── security/
+│   ├── multilingual/
+│   └── performance/
+│
+├── scripts/
+├── docs/
+├── .github/
+│   └── workflows/
+│
+├── docker-compose.yml
+├── docker-compose.dev.yml
+├── docker-compose.prod.yml
+├── .dockerignore
+├── .env.example
+├── .gitignore
+├── README.md
+└── package.json, if applicable
+```
+
+This is a reference structure, not an instruction to create unnecessary folders.
+
+Remove genuinely unused files, duplicate components, obsolete configurations, abandoned experiments and unused dependencies only after checking all references.
+
+Preserve user data, migrations, schemas and required deployment files.
+
+Repair imports and test after every structural change.
+
+---
+
+# PHASE 13 — SECURITY ENGINEERING
+
+Perform a complete security review.
+
+Cover:
+
+### Authentication
+- Password hashing.
+- Token security.
+- Session security.
+- Rate limiting.
+- Password reset.
+- Account protection.
+
+### Authorization
+- RBAC.
+- Organization isolation.
+- Resource ownership.
+- Contract access.
+- Reviewer permissions.
+
+### API Security
+- Input validation.
+- Output validation.
+- CORS.
+- Secure headers.
+- Request limits.
+- Error sanitization.
+- Rate limiting.
+
+### Document Security
+- File validation.
+- Safe storage.
+- Access control.
+- Secure downloads.
+- Malicious document handling.
+
+### Database Security
+- Least privilege.
+- Secure connections.
+- Query validation.
+- Data isolation.
+- Backup protection.
+
+### AI Security
+- Prompt injection.
+- Indirect prompt injection.
+- Cross-user RAG leakage.
+- Cross-organization leakage.
+- Sensitive data exposure.
+- Unauthorized tool execution.
+
+### Payment Security
+- Signature verification.
+- Webhook validation.
+- Idempotency.
+- Secret protection.
+
+Create `.env.example` with placeholders.
+
+Never expose real secrets in Git, frontend bundles, Docker images, logs or reports.
+
+---
+
+# PHASE 14 — SCALABILITY AND PERFORMANCE
+
+Evaluate and improve:
+
+- Frontend loading performance.
+- Backend response times.
+- Database indexing.
+- Query optimization.
+- Pagination.
+- Search.
+- Document processing.
+- AI request concurrency.
+- Rate limiting.
+- Background processing.
+- Caching where safe.
+- Connection pooling.
+- File storage.
+- Resource utilization.
+
+Use background processing for long-running contract analysis where appropriate.
+
+Add job status tracking, timeouts, retries and recovery.
+
+Do not introduce unnecessary infrastructure or sacrifice data integrity.
+
+---
+
+# PHASE 15 — RELIABILITY AND MONITORING
+
+Implement:
+
+- Centralized error handling.
+- Structured logs.
+- Request IDs.
+- Health endpoints.
+- Readiness checks.
+- Liveness checks.
+- Database monitoring.
+- AI provider health.
+- Background job monitoring.
+- Graceful shutdown.
+- Controlled retries.
+- Idempotent operations.
+- Recovery from interrupted processing.
+
+Monitor:
+- API failures.
+- Response times.
+- Database health.
+- Document processing.
+- AI failures.
+- Token usage.
+- Costs.
+- Payment failures.
+- Container health.
+
+Never log passwords, secrets or confidential contract contents.
+
+---
+
+# PHASE 16 — TESTING
+
+Build a complete automated testing strategy.
+
+## Unit Tests
+
+Test:
+- Business logic.
+- Validators.
+- Authentication.
+- RBAC.
+- NLP.
+- Risk scoring.
+- Subscription entitlements.
+- Payment verification.
+- Localization.
+- Multilingual language detection.
+- Clause classification.
+- Obligation extraction.
+- Semantic retrieval.
+
+## Integration Tests
+
+Test:
+- API and database.
+- Authentication.
+- RBAC.
+- Document upload.
+- Text extraction.
+- Multilingual NLP.
+- AI gateway.
+- RAG.
+- Verification.
+- Review decisions.
+- Billing.
+- Webhooks.
+- Audit logging.
+
+## End-to-End Tests
+
+### User journey
+Registration → Login → Dashboard → Change Language → Refresh → Logout.
+
+### Contract journey
+Login → Upload → Validate → Extract → Detect Language → Analyse → Review Risks → Verify Evidence → Save → Report.
+
+### Multilingual journey
+Upload contracts in each supported language → Detect language → Extract → Analyse → Retrieve clauses → Ask questions → Verify evidence → Generate report.
+
+### AI Assistant journey
+Select Contract → Ask Question → Retrieve Evidence → Generate Answer → Validate Citation → Save Conversation.
+
+### Review journey
+Assign → Review → Modify/Approve/Reject → Justification → Persist → Audit History.
+
+### RBAC journey
+Test each role and directly attempt unauthorized API access.
+
+### Billing journey
+Free → Checkout → Payment Verification → Paid Entitlements → Renewal/Expiry.
+
+### Docker journey
+Build → Start → Health Checks → Frontend/API → Database → Core Workflows.
+
+### Localization journey
+Test all 15 interface languages on authentication pages and every major module.
+
+Do not remove failing tests to achieve a green result.
+
+Do not report unexecuted tests as passed.
+
+---
+
+# PHASE 17 — BACKUP AND RECOVERY
+
+Audit database and file storage.
+
+Implement and document:
+
+- Backup frequency.
+- Retention.
+- Restoration.
+- Database recovery.
+- Document recovery.
+- Migration safety.
+- Recovery testing.
+- Data preservation.
+
+Docker volumes are not backups.
+
+Never delete existing user data during cleanup.
+
+---
+
+# PHASE 18 — NEW FINAL DELIVERABLE: COMPLETE INTERACTIVE GITHUB README
+
+THIS IS A MANDATORY DELIVERABLE.
+
+Create or comprehensively rewrite the root-level:
+
+**README.md**
+
+The README must document the COMPLETE ACTUAL ContractGuardAI project, from its purpose and architecture to implementation, setup, workflows, testing, security, deployment and maintenance.
+
+Do not create a short generic README.
+
+Do not fill it with unsupported claims.
+
+Inspect the real repository and document what actually exists.
+
+## 18.1 Professional README Design
+
+Create a polished, highly organized, GitHub-friendly README.
+
+Use:
+
+- Clear heading hierarchy.
+- Table of contents.
+- Status badges only when accurate.
+- Feature summaries.
+- Markdown tables.
+- Mermaid architecture diagrams.
+- Mermaid workflow diagrams.
+- Collapsible sections using GitHub-supported HTML.
+- Code blocks.
+- Configuration examples.
+- Navigation links.
+- Screenshots only when actual screenshots exist.
+- Clear setup instructions.
+- Troubleshooting sections.
+
+The README should be interactive within the capabilities of GitHub Markdown.
+
+Do not use JavaScript or external scripts inside README.md.
+
+Do not depend on external services for essential documentation.
+
+## 18.2 Required README Sections
+
+### 1. Project Overview
+- Project name.
+- Purpose.
+- Problem statement.
+- Solution.
+- Target users.
+- Main objectives.
+
+Do not include the removed application tagline.
+
+### 2. Project Highlights
+Explain the genuinely implemented capabilities.
+
+### 3. Feature Overview
+Document:
+- Authentication.
+- RBAC.
+- Contracts.
+- Document upload.
+- NLP.
+- 15-language document intelligence.
+- Multilingual interface.
+- AI Assistant.
+- RAG.
+- Multi-model orchestration.
+- Verification.
+- Review and approvals.
+- Reports.
+- Billing.
+- Usage and costs.
+- Audit logs.
+
+### 4. Technology Stack
+Document the actual technologies used.
+
+Separate:
+- Frontend.
+- Backend.
+- Database.
+- AI providers.
+- NLP.
+- Embeddings.
+- Authentication.
+- Payments.
+- Infrastructure.
+- Testing.
+
+Do not invent frameworks or libraries.
+
+### 5. Complete System Architecture
+Provide a Mermaid architecture diagram.
+
+Show:
+- User.
+- Frontend.
+- Backend API.
+- Authentication.
+- RBAC.
+- Database.
+- Document processing.
+- NLP.
+- Embeddings.
+- AI gateway.
+- Providers.
+- Verification.
+- Review workflow.
+- Payment gateway.
+- Audit logging.
+
+Only include components actually present.
+
+### 6. Complete Project Folder Structure
+Show the actual final repository tree.
+
+Explain the responsibility of every important directory.
+
+### 7. Installation Prerequisites
+Document:
+- Required runtime versions.
+- Package manager.
+- Database requirements.
+- Docker requirements.
+- Environment configuration.
+
+### 8. Local Installation and Setup
+Provide exact commands for:
+- Cloning the repository.
+- Installing dependencies.
+- Configuring environment variables.
+- Starting the frontend.
+- Starting the backend.
+- Connecting the database.
+- Running tests.
+
+Use actual project scripts and paths.
+
+### 9. Docker Setup
+Document:
+- Docker installation prerequisites.
+- Image building.
+- Compose startup.
+- Development mode.
+- Production mode.
+- Logs.
+- Health checks.
+- Shutdown.
+- Database persistence.
+
+### 10. Environment Variables
+Provide a comprehensive `.env.example` reference.
+
+For every variable, document:
+- Name.
+- Purpose.
+- Required or optional.
+- Where it is configured.
+- Whether it is frontend-safe or server-only.
+
+Never include real credentials.
+
+### 11. Authentication and RBAC
+Explain:
+- Login.
+- Registration.
+- Session handling.
+- Roles.
+- Permissions.
+- Backend authorization.
+- Organization isolation.
+
+Include a role-permission table based on the actual implementation.
+
+### 12. Contract Upload Workflow
+Include a Mermaid workflow diagram.
+
+Explain:
+- Upload.
+- Validation.
+- Storage.
+- Extraction.
+- Language detection.
+- NLP.
+- Analysis.
+- Verification.
+- Persistence.
+
+### 13. 15-Language Document Intelligence
+Document all 15 supported languages.
+
+Explain:
+- Language detection.
+- Text extraction.
+- Language-aware NLP.
+- Contextual understanding.
+- Clause classification.
+- Obligation extraction.
+- Embeddings.
+- Cross-language retrieval.
+- Risk analysis.
+- Evidence verification.
+- Limitations.
+
+Clearly distinguish tested languages from languages with partial or unverified support.
+
+### 14. Application Localization
+Explain:
+- Supported UI languages.
+- Translation dictionaries.
+- Language switching.
+- Persistence.
+- RTL.
+- Date and number formatting.
+- UI language versus contract language.
+
+### 15. NLP and Contract Analysis
+Explain:
+- Document processing.
+- Text normalization.
+- Contextual understanding.
+- Clause segmentation.
+- Named entities.
+- Negation.
+- Modality.
+- Conditions.
+- Exceptions.
+- Obligation extraction.
+- Risk assessment.
+- Evidence verification.
+
+### 16. AI Assistant and RAG
+Explain:
+- Embeddings.
+- Retrieval.
+- Context assembly.
+- Model routing.
+- Answer generation.
+- Citation validation.
+- Conversation history.
+- Access isolation.
+
+### 17. Multi-Model Architecture
+Document:
+- Providers.
+- Model registry.
+- Routing.
+- Fallbacks.
+- Independent verification.
+- Usage tracking.
+- Provider health.
+
+### 18. Review and Approval Workflow
+Explain:
+- Assignment.
+- Reviewer responsibilities.
+- Approval.
+- Rejection.
+- Modification.
+- Override.
+- Escalation.
+- Audit history.
+- Separation of duties.
+
+### 19. Subscription and Payments
+Document:
+- Free.
+- Monthly.
+- Yearly.
+- Entitlements.
+- Usage limits.
+- Razorpay Test Mode.
+- Webhook verification.
+- Payment lifecycle.
+
+### 20. Security Architecture
+Document:
+- Authentication security.
+- RBAC.
+- API protection.
+- Document security.
+- Database security.
+- AI security.
+- Prompt injection.
+- Payment security.
+- Secrets management.
+- Audit logging.
+
+### 21. Database Architecture
+Explain:
+- Collections or tables actually used.
+- Main relationships.
+- Indexes.
+- Data ownership.
+- Migrations.
+- Persistence.
+- Backup strategy.
+
+### 22. Testing Architecture
+Document:
+- Unit testing.
+- Integration testing.
+- API testing.
+- E2E testing.
+- Security testing.
+- Multilingual testing.
+- Performance testing.
+- Regression testing.
+
+Provide exact commands.
+
+### 23. CI/CD and YAML
+Explain:
+- GitHub Actions.
+- Automated validation.
+- Build workflow.
+- Docker image workflow.
+- Deployment workflow.
+- Dependency updates.
+
+### 24. Scalability and Reliability
+Explain:
+- Performance.
+- Background processing.
+- Database optimization.
+- AI concurrency.
+- Error handling.
+- Monitoring.
+- Health checks.
+- Recovery.
+
+### 25. Deployment Guide
+Document the actual deployment process.
+
+Explain compatibility with the selected hosting environment.
+
+Do not invent deployment configuration.
+
+### 26. Troubleshooting
+Include common issues and verified solutions:
+
+- Dependency installation errors.
+- Build errors.
+- MongoDB connection errors.
+- Authentication errors.
+- Missing environment variables.
+- AI provider failures.
+- API quota errors.
+- Document extraction failures.
+- Language detection issues.
+- Translation failures.
+- Docker problems.
+- Payment verification errors.
+
+### 27. Maintenance
+Document:
+- Updating dependencies.
+- Running tests.
+- Managing migrations.
+- Rotating secrets.
+- Backups.
+- Monitoring.
+- Recovery.
+
+### 28. Contribution Guidelines
+Explain repository contribution practices.
+
+### 29. License
+Document the actual license, if present. Do not invent one.
+
+### 30. Known Limitations
+Clearly identify remaining implementation gaps and external dependencies.
+
+## 18.3 README Interactive Elements
+
+Use GitHub-compatible interactive elements:
+
+- Clickable table of contents.
+- Collapsible architecture explanations.
+- Expandable installation instructions.
+- Expandable environment variable reference.
+- Expandable API documentation sections.
+- Expandable troubleshooting.
+- Mermaid architecture diagrams.
+- Mermaid sequence diagrams.
+- Mermaid document processing flow.
+- Mermaid AI orchestration flow.
+- Mermaid review workflow.
+- Mermaid deployment workflow.
+- Navigation links between sections.
+
+Use relative repository links where possible.
+
+Do not add unsupported dynamic HTML or JavaScript.
+
+## 18.4 Additional Documentation Files
+
+Where useful, create supporting documentation:
+
+```text
+docs/
+├── ARCHITECTURE.md
+├── API_DOCUMENTATION.md
+├── DATABASE_DESIGN.md
+├── SECURITY.md
+├── TESTING.md
+├── DEPLOYMENT.md
+├── NLP_PIPELINE.md
+├── MULTILINGUAL_SUPPORT.md
+├── AI_ORCHESTRATION.md
+├── DOCKER_GUIDE.md
+├── CONTRIBUTING.md
+└── TROUBLESHOOTING.md
+```
+
+Only create documents that provide meaningful additional value.
+
+Avoid duplicating the entire README in every file.
+
+The root README should provide the complete project overview and link to deeper technical documents.
+
+## 18.5 README Accuracy Rules
+
+The README must reflect the actual final codebase.
+
+Never document:
+- Nonexistent endpoints.
+- Nonexistent environment variables.
+- Nonexistent scripts.
+- Unimplemented modules.
+- Unsupported languages as fully verified.
+- Unavailable providers as healthy.
+- Untested deployment instructions.
+- Fabricated performance metrics.
+- Fabricated test results.
+
+Clearly label functionality as:
+- Implemented.
+- Verified.
+- Partially implemented.
+- Planned.
+- Blocked.
+
+The README must be understandable to developers, project reviewers, technical interviewers and future maintainers.
+
+---
+
+# PHASE 19 — COMPLETE END-TO-END VALIDATION FROM SCRATCH
+
+After all changes, perform a clean validation.
+
+## Frontend
+- Install dependencies.
+- Run lint.
+- Run TypeScript checks.
+- Run tests.
+- Run production build.
+- Verify every major route.
+
+## Backend
+- Install dependencies.
+- Validate configuration.
+- Run lint.
+- Run tests.
+- Verify database connection.
+- Test APIs.
+- Test authorization.
+
+## NLP
+- Test all 15 supported document languages.
+- Test extraction.
+- Test language detection.
+- Test clause segmentation.
+- Test obligation extraction.
+- Test contextual understanding.
+- Test multilingual embeddings.
+- Test semantic retrieval.
+- Test risk evidence.
+- Test citations.
+
+## Application
+- Authentication.
+- RBAC.
+- Contract upload.
+- Analysis.
+- AI Assistant.
+- Verification.
+- Review and approvals.
+- Reports.
+- Usage and costs.
+- Subscriptions.
+- Payments.
+- Audit logs.
+- Localization.
+- Responsive design.
+
+## Infrastructure
+- Validate Dockerfiles.
+- Validate Compose.
+- Build images.
+- Start containers.
+- Verify networking.
+- Verify health.
+- Verify persistence.
+- Validate CI YAML.
+
+## Documentation
+- Verify README links.
+- Verify setup commands.
+- Verify environment variables.
+- Verify architecture diagrams.
+- Verify actual repository tree.
+- Verify all documented features against the source code.
+
+Fix errors rather than hiding them.
+
+---
+
+# PHASE 20 — FINAL ACCEPTANCE CRITERIA
+
+The transformation is complete only when all achievable requirements have been implemented and verified.
+
+### UI
+- [ ] Existing logo removed.
+- [ ] Promotional tagline removed.
+- [ ] Exact requested theme applied.
+- [ ] IBM Plex fonts integrated.
+- [ ] All screens redesigned.
+- [ ] Unnecessary text removed.
+- [ ] Navigation simplified.
+- [ ] Responsive behavior tested.
+
+### Multilingual Interface
+- [ ] 15 languages available.
+- [ ] Login and registration translated.
+- [ ] All application modules translated.
+- [ ] Language switching works immediately.
+- [ ] Preferences persist.
+- [ ] RTL works.
+- [ ] Missing translation keys detected.
+
+### Multilingual Document Intelligence
+- [ ] All 15 document languages represented in evaluation.
+- [ ] Extraction tested.
+- [ ] Language detection tested.
+- [ ] Language-aware NLP implemented.
+- [ ] Clause classification evaluated.
+- [ ] Obligation extraction evaluated.
+- [ ] Negation and modality tested.
+- [ ] Multilingual embeddings verified.
+- [ ] Semantic retrieval tested.
+- [ ] Risk evidence validated.
+- [ ] Original legal text preserved.
+- [ ] Limitations documented.
+
+### Application Functionality
+- [ ] Authentication works.
+- [ ] Backend RBAC works.
+- [ ] Upload works.
+- [ ] NLP works.
+- [ ] AI Assistant works.
+- [ ] RAG works.
+- [ ] Multi-model verification works.
+- [ ] Review decisions persist.
+- [ ] Reports work.
+- [ ] Subscription entitlements work.
+- [ ] Payment verification works when configured.
+- [ ] Audit logs work.
+
+### Infrastructure
+- [ ] Dockerfiles built.
+- [ ] Docker Compose validated.
+- [ ] YAML workflows validated.
+- [ ] CI pipeline tested.
+- [ ] Secrets protected.
+- [ ] Database persistence verified.
+- [ ] Deployment compatibility documented.
+
+### Engineering
+- [ ] Security review completed.
+- [ ] Unit tests executed.
+- [ ] Integration tests executed.
+- [ ] E2E tests executed.
+- [ ] Multilingual tests executed.
+- [ ] Regression tests executed.
+- [ ] Performance reviewed.
+- [ ] Reliability improved.
+- [ ] Error handling tested.
+- [ ] Architecture cleanup completed.
+
+### Documentation
+- [ ] Complete root README.md created.
+- [ ] README reflects actual implementation.
+- [ ] Architecture diagram included.
+- [ ] Workflow diagrams included.
+- [ ] All major modules documented.
+- [ ] All 15 languages documented.
+- [ ] Installation instructions verified.
+- [ ] Docker instructions verified.
+- [ ] Environment variables documented.
+- [ ] Security documented.
+- [ ] Testing documented.
+- [ ] Deployment documented.
+- [ ] Troubleshooting documented.
+- [ ] Supporting technical documents created where appropriate.
+
+---
+
+# PHASE 21 — FINAL IMPLEMENTATION REPORT
+
+Provide a detailed final report containing:
+
+1. Original architecture.
+2. Final architecture.
+3. Actual technology stack.
+4. Files created.
+5. Files modified.
+6. Files safely removed.
+7. UI/UX changes.
+8. Authentication and RBAC changes.
+9. Multilingual interface implementation.
+10. 15-language document intelligence implementation.
+11. NLP architecture.
+12. AI Assistant and RAG implementation.
+13. Multi-model verification.
+14. Review workflow.
+15. Subscription and payment implementation.
+16. Docker implementation.
+17. YAML and CI/CD implementation.
+18. Security improvements.
+19. Scalability improvements.
+20. Reliability improvements.
+21. Testing results.
+22. README and documentation.
+23. Deployment instructions.
+24. Environment variables.
+25. Known limitations.
+26. Remaining external dependencies.
+
+Include an evidence-based testing table:
+
+| Area | Test | Result | Evidence | Remaining Issue |
+|---|---|---|---|---|
+| Frontend | Production build | | | |
+| Backend | Build and startup | | | |
+| Authentication | Complete flow | | | |
+| RBAC | Permission tests | | | |
+| UI localization | 15 languages | | | |
+| Document NLP | 15 languages | | | |
+| Language detection | Evaluation | | | |
+| Clause extraction | Evaluation | | | |
+| Obligation extraction | Evaluation | | | |
+| Semantic retrieval | Evaluation | | | |
+| Risk analysis | Evidence verification | | | |
+| AI Assistant | RAG tests | | | |
+| Review | Decision workflow | | | |
+| Billing | Entitlement tests | | | |
+| Razorpay | Test Mode | | | |
+| Docker | Build and runtime | | | |
+| YAML | CI validation | | | |
+| Security | Security checks | | | |
+| E2E | User journeys | | | |
+| README | Documentation audit | | | |
+
+Use these statuses:
+
+- Implemented and tested.
+- Implemented but not verified.
+- Partially implemented.
+- Blocked by external dependency.
+- Not implemented.
+
+Never mark a test as passed without executing it.
+
+---
+
+# FINAL EXECUTION DIRECTIVE
+
+Transform the existing ContractGuardAI repository into a complete, cohesive, secure, multilingual, maintainable and reliable contract-analysis SaaS platform.
+
+The two essential additional product capabilities are:
+
+1. **15-language contract document intelligence:** Genuine language-aware NLP and contextual legal contract analysis across all 15 supported languages, with original evidence preservation and verification.
+
+2. **Complete professional interactive README:** A comprehensive, accurate and GitHub-friendly technical guide documenting the complete actual project, its architecture, technologies, features, workflows, setup, security, testing, Docker, deployment and maintenance.
+
+Do not confuse multilingual UI translation with multilingual document intelligence. Both must work independently.
+
+Do not promise perfect legal interpretation. Validate actual performance and disclose limitations.
+
+Do not stop after redesigning the dashboard.
+
+Do not stop after making the language dropdown work.
+
+Do not stop after creating Dockerfiles.
+
+Do not stop after generating the README.
+
+Inspect first. Plan second. Implement third. Test continuously. Verify everything. Document the actual result.
+
+The final outcome must be a genuinely working application, not merely an attractive interface or a collection of partially connected features.

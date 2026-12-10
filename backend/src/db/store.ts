@@ -8,32 +8,56 @@ import { MongooseModels } from '../models/mongooseModels.ts';
 import {
   AIWorkflowRecord,
   AuditLogRecord,
+  ChatMessageRecord,
   ContractAnalysisRecord,
+  ContractVersionRecord,
+  ConversationRecord,
   DisagreementRecord,
   DocumentRecord,
   EvaluationScenarioResult,
+  IndexedContractChunkRecord,
+  InvoiceRecord,
+  LoginHistoryRecord,
+  NLPAnalysisRecord,
+  NotificationRecord,
+  OrganizationRecord,
+  PaymentRecord,
   PricingModelConfig,
   ProviderId,
   ReviewRecord,
   RoutingDecisionRecord,
   RoutingPolicy,
   SelectionMode,
+  SubscriptionRecord,
+  TranslationRecord,
   UsageRecord,
   UserDTO,
+  UserSessionRecord,
   VerificationResultRecord,
+  WebhookEventRecord,
 } from '../../../shared/types.ts';
 import { getDefaultPricingEntries, resetRuntimePricing } from '../ai/usage/pricingConfig.ts';
 
 export interface StoredUser extends UserDTO {
   passwordHash: string;
+  emailVerificationTokenHash?: string | null;
+  emailVerificationExpiresAt?: string | null;
 }
 
 export interface AIExecutionRecord {
   id: string;
+  userId?: string | null;
+  organizationId?: string | null;
+  contractId?: string | null;
+  contractVersionId?: string | number | null;
+  conversationId?: string | null;
+  parentExecutionId?: string | null;
   workflowId?: string | null;
   analysisId?: string | null;
   provider: ProviderId;
   model: string;
+  requestedProvider?: ProviderId | null;
+  requestedModel?: string | null;
   operation: string;
   role: 'PRIMARY' | 'VERIFIER' | 'ADJUDICATOR' | 'COMPARE' | 'EVAL';
   status: 'SUCCESS' | 'FAILED' | 'TIMEOUT' | 'VALIDATION_FAILED';
@@ -43,6 +67,7 @@ export interface AIExecutionRecord {
   totalTokens: number | null;
   estimatedCostUsd: number | null;
   retryCount: number;
+  fallbackUsed?: boolean;
   errorCode?: string | null;
   errorMessage?: string | null;
   isEvaluation?: boolean;
@@ -51,8 +76,8 @@ export interface AIExecutionRecord {
 
 export interface ReportRecord {
   id: string;
-  analysisId: string;
-  documentId: string;
+  analysisId: string | null;
+  documentId: string | null;
   ownerId: string;
   reportType: string;
   title: string;
@@ -122,8 +147,18 @@ export interface SystemConfigRecord {
 
 interface DBShape {
   users: StoredUser[];
+  organizations: OrganizationRecord[];
   documents: DocumentRecord[];
+  contractVersions: ContractVersionRecord[];
   analyses: ContractAnalysisRecord[];
+  nlpAnalyses: NLPAnalysisRecord[];
+  translations: TranslationRecord[];
+  conversations: ConversationRecord[];
+  chatMessages: ChatMessageRecord[];
+  indexedChunks: IndexedContractChunkRecord[];
+  userSessions: UserSessionRecord[];
+  loginHistory: LoginHistoryRecord[];
+  notifications: NotificationRecord[];
   workflows: AIWorkflowRecord[];
   executions: AIExecutionRecord[];
   verifications: VerificationResultRecord[];
@@ -138,13 +173,38 @@ interface DBShape {
   cacheEntries: CacheEntryRecord[];
   routingDecisions: RoutingDecisionRecord[];
   pricingConfigs: PricingModelConfig[];
+  subscriptions: SubscriptionRecord[];
+  payments: PaymentRecord[];
+  invoices: InvoiceRecord[];
+  webhookEvents: WebhookEventRecord[];
   systemConfig: SystemConfigRecord;
 }
 
 const DEFAULT_DB: DBShape = {
   users: [],
+  organizations: [
+    {
+      id: 'org-default',
+      name: 'ContractGuard Enterprise',
+      slug: 'contractguard-enterprise',
+      plan: 'ENTERPRISE',
+      defaultLanguage: 'en',
+      retentionDays: 365,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  ],
   documents: [],
+  contractVersions: [],
   analyses: [],
+  nlpAnalyses: [],
+  translations: [],
+  conversations: [],
+  chatMessages: [],
+  indexedChunks: [],
+  userSessions: [],
+  loginHistory: [],
+  notifications: [],
   workflows: [],
   executions: [],
   verifications: [],
@@ -159,6 +219,10 @@ const DEFAULT_DB: DBShape = {
   cacheEntries: [],
   routingDecisions: [],
   pricingConfigs: getDefaultPricingEntries(),
+  subscriptions: [],
+  payments: [],
+  invoices: [],
+  webhookEvents: [],
   systemConfig: {
     id: 'global',
     defaultAiMode: env.DEFAULT_AI_MODE,
@@ -175,8 +239,18 @@ export type CollectionName = Exclude<keyof DBShape, 'systemConfig'>;
 
 const MONGO_MODEL_MAP: Record<CollectionName, mongoose.Model<any>> = {
   users: MongooseModels.User,
+  organizations: MongooseModels.Organization,
   documents: MongooseModels.Document,
+  contractVersions: MongooseModels.ContractVersion,
   analyses: MongooseModels.ContractAnalysis,
+  nlpAnalyses: MongooseModels.NLPAnalysis,
+  translations: MongooseModels.Translation,
+  conversations: MongooseModels.Conversation,
+  chatMessages: MongooseModels.ChatMessage,
+  indexedChunks: MongooseModels.IndexedChunk,
+  userSessions: MongooseModels.UserSession,
+  loginHistory: MongooseModels.LoginHistory,
+  notifications: MongooseModels.Notification,
   workflows: MongooseModels.AIWorkflow,
   executions: MongooseModels.AIExecution,
   verifications: MongooseModels.VerificationResult,
@@ -191,6 +265,10 @@ const MONGO_MODEL_MAP: Record<CollectionName, mongoose.Model<any>> = {
   cacheEntries: MongooseModels.CacheEntry,
   routingDecisions: MongooseModels.RoutingDecision,
   pricingConfigs: MongooseModels.PricingConfig,
+  subscriptions: MongooseModels.Subscription,
+  payments: MongooseModels.Payment,
+  invoices: MongooseModels.Invoice,
+  webhookEvents: MongooseModels.WebhookEvent,
 };
 
 class PersistenceStore {
@@ -233,6 +311,9 @@ class PersistenceStore {
         this.mongodbError = null;
         this.initialized = true;
         logger.info('Connected to MongoDB via Mongoose');
+        await this.backfillExistingRecords().catch((err) => {
+          logger.warn('Startup backfill warning', { error: err instanceof Error ? err.message : String(err) });
+        });
         return;
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'MongoDB connection error';
@@ -250,6 +331,66 @@ class PersistenceStore {
     this.mode = 'local-persistent';
     this.ensureLocalFile();
     this.initialized = true;
+    await this.backfillExistingRecords().catch((err) => {
+      logger.warn('Local backfill warning', { error: err instanceof Error ? err.message : String(err) });
+    });
+  }
+
+  async backfillExistingRecords(): Promise<void> {
+    const [users, docs, analyses, usageRows] = await Promise.all([
+      this.findAll('users'),
+      this.findAll('documents'),
+      this.findAll('analyses'),
+      this.findAll('usage'),
+    ]);
+
+    const userOrgMap = new Map<string, string>();
+    for (const u of users) {
+      const orgId = u.organizationId || 'org-default';
+      userOrgMap.set(u.id, orgId);
+      const patch: Partial<StoredUser> = {};
+      if (!u.organizationId) patch.organizationId = orgId;
+      if (!u.organizationName) patch.organizationName = 'ContractGuard Enterprise';
+      if (!u.subscriptionPlan) patch.subscriptionPlan = 'FREE';
+      if (!u.subscriptionStatus) patch.subscriptionStatus = 'ACTIVE';
+      if (!u.uiLanguage) patch.uiLanguage = 'en';
+      if (u.emailVerified === undefined) patch.emailVerified = true;
+      if (Object.keys(patch).length > 0) {
+        await this.updateById('users', u.id, patch);
+      }
+    }
+
+    for (const d of docs) {
+      const patch: Partial<DocumentRecord> = {};
+      if (!Array.isArray(d.tags)) patch.tags = [];
+      if (d.archivedAt === undefined) patch.archivedAt = null;
+      if (!d.organizationId) patch.organizationId = userOrgMap.get(d.ownerId) || 'org-default';
+      if (Object.keys(patch).length > 0) {
+        await this.updateById('documents', d.id, patch);
+      }
+    }
+
+    const analysisDocMap = new Map(analyses.map((a) => [a.id, a.documentId]));
+    for (const row of usageRows) {
+      const patch: Partial<UsageRecord> = {};
+      if (!row.organizationId) patch.organizationId = userOrgMap.get(row.userId) || 'org-default';
+      if (row.contractId === undefined) {
+        patch.contractId = row.analysisId ? analysisDocMap.get(row.analysisId) ?? null : null;
+      }
+      if (!row.actualProvider) patch.actualProvider = row.provider;
+      if (!row.actualModel) patch.actualModel = row.model;
+      if (!row.status) patch.status = 'SUCCESS';
+      if (!row.currency) patch.currency = 'USD';
+      if (row.estimatedCostInr === undefined && typeof row.estimatedCostUsd === 'number') {
+        patch.estimatedCostInr = Number((row.estimatedCostUsd * 85).toFixed(4));
+      }
+      if (row.actualCostInr === undefined && typeof row.actualCostUsd === 'number') {
+        patch.actualCostInr = Number((row.actualCostUsd * 85).toFixed(4));
+      }
+      if (Object.keys(patch).length > 0) {
+        await this.updateById('usage', row.id, patch);
+      }
+    }
   }
 
   private ensureLocalFile() {
@@ -288,6 +429,7 @@ class PersistenceStore {
     }
     if (this.mode !== 'local-persistent') return;
     this.dirty = false;
+    fs.mkdirSync(path.dirname(this.dbFilePath), { recursive: true });
     const tmpPath = `${this.dbFilePath}.tmp`;
     fs.writeFileSync(tmpPath, JSON.stringify(this.data), 'utf-8');
     fs.renameSync(tmpPath, this.dbFilePath);
@@ -304,6 +446,12 @@ class PersistenceStore {
     this.flushTimer.unref?.();
   }
 
+  private testResetHooks: Array<() => void> = [];
+
+  registerTestResetHook(hook: () => void) {
+    this.testResetHooks.push(hook);
+  }
+
   resetForTest() {
     if (this.flushTimer) {
       clearTimeout(this.flushTimer);
@@ -313,6 +461,13 @@ class PersistenceStore {
     this.data = structuredClone(DEFAULT_DB);
     this.mode = 'memory';
     this.initialized = true;
+    for (const hook of this.testResetHooks) {
+      try {
+        hook();
+      } catch {
+        // Ignore hook cleanup errors in tests
+      }
+    }
   }
 
   getDatabaseStatus() {
@@ -474,6 +629,15 @@ class PersistenceStore {
     };
     this.flush();
     return structuredClone(this.data.systemConfig);
+  }
+
+  async close(): Promise<void> {
+    if (this.mode === 'local-persistent') {
+      this.flushSync();
+    }
+    if (mongoose.connection.readyState !== 0) {
+      await mongoose.disconnect();
+    }
   }
 }
 

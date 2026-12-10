@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import {
   Activity,
   AlertTriangle,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { ComplexityLevel, ModelMetadata, ProviderId } from '../../../shared/types.ts';
 import { PageHeader, TableSkeleton, useToast } from '../components/UIPrimitives.tsx';
+import { formatNumber, translateApiError, translateStatus } from '../i18n/formatters.ts';
 import { apiRequest } from '../services/api.ts';
 
 interface ProviderHealthItem {
@@ -28,71 +30,69 @@ interface ProviderHealthItem {
 
 const PROVIDER_META: Record<
   ProviderId,
-  { accentText: string; accentBorder: string; accentDot: string; label: string }
+  { accentText: string; accentBorder: string; accentDot: string }
 > = {
   gemini: {
-    label: 'Google Gemini',
-    accentText: 'text-[#246BFD] dark:text-[#19D5E8]',
-    accentBorder: 'border-[#246BFD]/30 dark:border-[#246BFD]/40',
-    accentDot: 'bg-[#246BFD]',
+    accentText: 'text-[var(--cg-ac)]',
+    accentBorder: 'border-[var(--cg-ac)]/45',
+    accentDot: 'bg-[var(--cg-ac)]',
   },
   groq: {
-    label: 'Groq Cloud',
-    accentText: 'text-[#F97316] dark:text-[#FF9F43]',
-    accentBorder: 'border-[#F97316]/30 dark:border-[#F97316]/40',
-    accentDot: 'bg-[#F97316]',
+    accentText: 'text-[var(--cg-hi)]',
+    accentBorder: 'border-[var(--cg-hi)]/40',
+    accentDot: 'bg-[var(--cg-hib)]',
   },
   openrouter: {
-    label: 'OpenRouter',
-    accentText: 'text-[#7957FF] dark:text-[#A78BFA]',
-    accentBorder: 'border-[#7957FF]/30 dark:border-[#7957FF]/40',
-    accentDot: 'bg-[#7957FF]',
+    accentText: 'text-[var(--cg-ac)]',
+    accentBorder: 'border-[var(--cg-ac)]/40',
+    accentDot: 'bg-[var(--cg-ac)]/15',
   },
   ollama: {
-    label: 'Ollama Local',
-    accentText: 'text-[#13A878] dark:text-[#13C7A5]',
-    accentBorder: 'border-[#13C7A5]/30 dark:border-[#13C7A5]/40',
-    accentDot: 'bg-[#13C7A5]',
+    accentText: 'text-[var(--cg-lo)]',
+    accentBorder: 'border-[var(--cg-lo)]/40',
+    accentDot: 'bg-[var(--cg-lob)]',
   },
 };
 
 function ProviderStatusLabel({ status, isOllama }: { status: string; isOllama?: boolean }) {
+  const { t } = useTranslation();
+  const label = translateStatus(status, t);
   if (status === 'READY') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#13A878] dark:text-[#34D399]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--cg-lo)]">
         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-        <span>READY</span>
+        <span>{label}</span>
       </span>
     );
   }
   if (status === 'CONFIGURED') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#246BFD] dark:text-[#19D5E8]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--cg-ac)]">
         <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-        <span>CONFIGURED</span>
+        <span>{label}</span>
       </span>
     );
   }
   if (status === 'NOT_CONFIGURED') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#5A6786] dark:text-[#96A7CC]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--cg-mu)]">
         <MinusCircle className="w-3.5 h-3.5 shrink-0" />
-        <span>NOT CONFIGURED</span>
+        <span>{label}</span>
       </span>
     );
   }
   if (status === 'UNREACHABLE' && isOllama) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#C4820A] dark:text-[#FBBF24]">
+      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--cg-md)]">
         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-        <span>UNREACHABLE</span>
+        <span>{label}</span>
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[#E5484D] dark:text-[#F87171]">
+    <span className="inline-flex items-center gap-1.5 text-xs font-mono text-[var(--cg-hi)]">
       <XCircle className="w-3.5 h-3.5 shrink-0" />
-      <span>{status}</span>
+      <span>{label}</span>
     </span>
   );
 }
@@ -108,6 +108,7 @@ interface FixedTierRow {
 }
 
 export function ModelsPage() {
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { pushToast } = useToast();
   const queryClient = useQueryClient();
@@ -150,9 +151,9 @@ export function ModelsPage() {
       setHealthResults(res.providers);
       await queryClient.invalidateQueries({ queryKey: ['models'] });
       await queryClient.invalidateQueries({ queryKey: ['routing'] });
-      pushToast('info', 'Provider health diagnostics updated');
+      pushToast('info', t('models.healthUpdatedToast'));
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Health check failed');
+      pushToast('error', translateApiError(err, t, 'models.healthFailedToast'));
     } finally {
       setCheckingHealth(false);
     }
@@ -186,25 +187,25 @@ export function ModelsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Model Registry"
+        title={t('nav.models')}
         actions={
           <>
             <button
               type="button"
               onClick={runHealthChecks}
               disabled={checkingHealth}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#EDF1FA] dark:hover:bg-[#15204B] disabled:opacity-50 whitespace-nowrap transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] disabled:opacity-50 whitespace-nowrap transition-colors"
             >
-              <Activity className="w-3.5 h-3.5 text-[#246BFD] dark:text-[#19D5E8]" />
-              <span>{checkingHealth ? 'Checking...' : 'Run Health Check'}</span>
+              <Activity className="w-3.5 h-3.5 text-[var(--cg-ac)]" />
+              <span>{checkingHealth ? t('models.checking') : t('models.runHealthCheck')}</span>
             </button>
             <button
               type="button"
               onClick={() => navigate('/models/compare')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 text-white whitespace-nowrap transition-all shadow-xs"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 disabled:opacity-50 whitespace-nowrap transition-all shadow-xs"
             >
               <Scale className="w-3.5 h-3.5" />
-              <span>Compare Models</span>
+              <span>{t('models.compareModels')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </>
@@ -213,13 +214,16 @@ export function ModelsPage() {
 
       {/* Provider Health & Routing Policy */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-4 shadow-xs">
+        <div className="lg:col-span-2 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              AI Gateway Providers
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('models.gatewayProviders')}
             </h2>
-            <span className="text-xs font-mono text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-              {models.filter((m) => m.configured).length} / {models.length} models active
+            <span className="text-xs font-mono text-[var(--cg-mu)] tabular-nums">
+              {t('models.modelsActiveCount', {
+                active: models.filter((m) => m.configured).length,
+                total: models.length,
+              })}
             </span>
           </div>
 
@@ -241,34 +245,34 @@ export function ModelsPage() {
 
               const statusDescription = hr
                 ? hr.status === 'NOT_CONFIGURED' && pid === 'openrouter'
-                  ? 'Set OPENROUTER_API_KEY in Secrets.'
+                  ? t('models.setOpenRouterSecret')
                   : hr.message
                 : !configured
                   ? pid === 'openrouter'
-                    ? 'Set OPENROUTER_API_KEY in Secrets.'
-                    : 'Set API key in Secrets.'
+                    ? t('models.setOpenRouterSecret')
+                    : t('models.setApiKeySecret')
                   : initialUnreachable
-                    ? 'Local Ollama unreachable; cloud routing active.'
-                    : 'Run health check to verify.';
+                    ? t('models.ollamaUnreachableHint')
+                    : t('models.runCheckHint');
 
               return (
                 <div
                   key={pid}
-                  className={`p-4 rounded-lg border ${meta.accentBorder} bg-[#F5F7FC] dark:bg-[#070B1E] space-y-1.5`}
+                  className={`p-4 rounded-lg border ${meta.accentBorder} bg-[var(--cg-bg)] space-y-1.5`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className={`inline-flex items-center gap-2 text-xs font-bold ${meta.accentText}`}>
-                      <span className={`w-2 h-2 rounded-full ${meta.accentDot}`} />
-                      {meta.label}
+                      <span className={`w-2 h-2 rounded-[2px] ${meta.accentDot}`} />
+                      {t(`models.providerLabels.${pid}`)}
                     </span>
                     <ProviderStatusLabel status={statusText} isOllama={pid === 'ollama'} />
                   </div>
-                  <p className="text-xs text-[#5A6786] dark:text-[#96A7CC] leading-relaxed">
+                  <p className="text-xs text-[var(--cg-mu)] leading-relaxed">
                     {statusDescription}
                   </p>
                   {hr?.latencyMs !== null && hr?.latencyMs !== undefined && (
-                    <div className="text-[11px] font-mono text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
-                      Probe latency: {hr.latencyMs}ms
+                    <div className="text-[11px] font-mono text-[var(--cg-mu)] tabular-nums">
+                      {t('models.probeLatency', { ms: formatNumber(hr.latencyMs, i18n.language) })}
                     </div>
                   )}
                 </div>
@@ -278,12 +282,12 @@ export function ModelsPage() {
         </div>
 
         {/* Two-Primary + Independent Verification Routing */}
-        <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 space-y-4 shadow-xs">
+        <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 space-y-4 shadow-xs">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Two-Model Routing &amp; Verification
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('models.twoModelRoutingTitle')}
             </h2>
-            <span className="text-[11px] font-mono text-[#246BFD] dark:text-[#19D5E8]">
+            <span className="text-[11px] font-mono text-[var(--cg-ac)]">
               {routingData?.routingPolicyVersion || '2026-12-two-model-v4'}
             </span>
           </div>
@@ -296,12 +300,12 @@ export function ModelsPage() {
                 configured: models.some((m) => m.provider === 'groq' && m.configured),
                 scoreRange: '0–35',
                 fallbackProvider: 'gemini' as ProviderId,
-                fallbackModel: 'gemini-4-hydrogen',
+                fallbackModel: 'gemini-2.5-flash',
               },
               {
                 level: 'HIGH' as ComplexityLevel,
                 provider: 'gemini' as ProviderId,
-                modelId: 'gemini-4-hydrogen',
+                modelId: 'gemini-2.5-flash',
                 configured: models.some((m) => m.provider === 'gemini' && m.configured),
                 scoreRange: '36–100',
                 fallbackProvider: 'groq' as ProviderId,
@@ -310,109 +314,115 @@ export function ModelsPage() {
             ]).map((tier) => (
               <div
                 key={tier.level}
-                className="px-3.5 py-2.5 rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] space-y-1"
+                className="px-3.5 py-2.5 rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] space-y-1"
               >
                 <div className="flex items-center justify-between text-xs font-semibold">
-                  <span className="font-mono text-[#0B1230] dark:text-[#F1F5FD]">
-                    PRIMARY · {tier.level} ({tier.scoreRange})
+                  <span className="font-mono text-[var(--cg-fg)]">
+                    {t('models.primaryTierLabel', { level: tier.level, range: tier.scoreRange })}
                   </span>
                   <span
                     className={`font-mono text-[11px] ${
-                      tier.configured
-                        ? 'text-[#13A878] dark:text-[#34D399]'
-                        : 'text-[#E5484D] dark:text-[#F87171]'
-                    }`}
+ tier.configured
+ ? 'text-[var(--cg-lo)]'
+ : 'text-[var(--cg-hi)]'
+ }`}
                   >
-                    {tier.configured ? 'CONFIGURED' : 'UNCONFIGURED'}
+                    {translateStatus(tier.configured ? 'CONFIGURED' : 'UNCONFIGURED', t)}
                   </span>
                 </div>
-                <div className="font-mono text-[11px] text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                <div className="font-mono text-[11px] text-[var(--cg-fg)] truncate">
                   {tier.provider} · {tier.modelId}
                 </div>
                 {tier.fallbackProvider && (
-                  <div className="font-mono text-[10px] text-[#5A6786] dark:text-[#96A7CC] truncate">
-                    Auto Failover: {tier.fallbackProvider} · {tier.fallbackModel}
+                  <div className="font-mono text-[10px] text-[var(--cg-mu)] truncate">
+                    {t('models.autoFailoverPrefix', {
+                      provider: tier.fallbackProvider,
+                      model: tier.fallbackModel,
+                    })}
                   </div>
                 )}
               </div>
             ))}
 
             {/* Dedicated Independent Verification Card */}
-            <div className="px-3.5 py-2.5 rounded-lg border border-[#7957FF]/35 bg-[#7957FF]/6 dark:bg-[#7957FF]/12 space-y-1">
+            <div className="px-3.5 py-2.5 rounded-lg border border-[var(--cg-ac)]/40 bg-[var(--cg-bg)] space-y-1">
               <div className="flex items-center justify-between text-xs font-semibold">
-                <span className="font-mono text-[#7957FF] dark:text-[#A78BFA]">
-                  INDEPENDENT VERIFICATION ONLY
+                <span className="font-mono text-[var(--cg-ac)]">
+                  {t('models.verifierOnlyBadge')}
                 </span>
                 <span
                   className={`font-mono text-[11px] ${
+ (routingData?.verificationModel?.configured ??
+ models.some((m) => m.provider === 'openrouter' && m.configured))
+ ? 'text-[var(--cg-lo)]'
+ : 'text-[var(--cg-md)]'
+ }`}
+                >
+                  {translateStatus(
                     (routingData?.verificationModel?.configured ??
                       models.some((m) => m.provider === 'openrouter' && m.configured))
-                      ? 'text-[#13A878] dark:text-[#34D399]'
-                      : 'text-[#C4820A] dark:text-[#FBBF24]'
-                  }`}
-                >
-                  {(routingData?.verificationModel?.configured ??
-                    models.some((m) => m.provider === 'openrouter' && m.configured))
-                    ? 'CONFIGURED'
-                    : 'UNAVAILABLE'}
+                      ? 'CONFIGURED'
+                      : 'UNAVAILABLE',
+                    t
+                  )}
                 </span>
               </div>
-              <div className="font-mono text-[11px] text-[#0B1230] dark:text-[#F1F5FD] truncate">
+              <div className="font-mono text-[11px] text-[var(--cg-fg)] truncate">
                 {routingData?.verificationModel
                   ? `${routingData.verificationModel.provider} · ${routingData.verificationModel.modelId}`
                   : 'openrouter · openai/gpt-4o-mini'}
               </div>
-              <div className="text-[10px] text-[#5A6786] dark:text-[#96A7CC]">
-                Audits primary analysis findings; excluded from primary routing &amp; manual primary selection.
+              <div className="text-[10px] text-[var(--cg-mu)]">
+                {t('models.verifierCardDesc')}
               </div>
             </div>
           </div>
-          <div className="pt-2 border-t border-[#E2E8F4] dark:border-[#1E2A4A] flex items-center justify-between text-xs text-[#5A6786] dark:text-[#96A7CC]">
-            <span>Mutual Failover (Groq ↔ Gemini)</span>
+          <div className="pt-2 border-t border-[var(--cg-bd)] flex items-center justify-between text-xs text-[var(--cg-mu)]">
+            <span>{t('models.mutualFailoverLabel')}</span>
             <span
               className={`font-mono font-semibold ${
-                routingData?.fallbackEnabled
-                  ? 'text-[#13A878] dark:text-[#34D399]'
-                  : 'text-[#5A6786] dark:text-[#96A7CC]'
-              }`}
+ routingData?.fallbackEnabled
+ ? 'text-[var(--cg-lo)]'
+ : 'text-[var(--cg-mu)]'
+ }`}
             >
-              {routingData?.fallbackEnabled ? 'ENABLED' : 'DISABLED'}
+              {routingData?.fallbackEnabled ? t('models.enabled') : t('models.disabled')}
             </span>
           </div>
         </div>
       </div>
 
       {/* Model Registry Table */}
-      <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] overflow-hidden shadow-xs">
-        <div className="px-5 py-4 border-b border-[#E2E8F4] dark:border-[#1E2A4A] flex flex-wrap items-center justify-between gap-3">
+      <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] overflow-hidden shadow-xs">
+        <div className="px-5 py-4 border-b border-[var(--cg-bd)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Cpu className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8]" />
-            <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-              Model Registry & Capabilities ({filteredModels.length})
+            <Cpu className="w-4 h-4 text-[var(--cg-ac)]" />
+            <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+              {t('models.registryCapabilitiesTitle', { count: filteredModels.length })}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#5A6786] dark:text-[#96A7CC] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[var(--cg-mu)] absolute start-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search model or provider..."
-                className="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD] w-52 focus:outline-none focus:border-[#246BFD]"
+                placeholder={t('models.searchPlaceholder')}
+                className="ps-8 pe-3 py-1.5 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)] w-52 focus:outline-none focus:border-[var(--cg-ac)]"
               />
             </div>
 
             <select
               value={familyFilter}
               onChange={(e) => setFamilyFilter(e.target.value)}
-              aria-label="Filter by model family"
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD]"
+              aria-label={t('models.filterFamilyAria')}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)]"
             >
               {families.map((fam) => (
                 <option key={fam} value={fam}>
-                  {fam === 'ALL' ? 'All Families' : fam}
+                  {fam === 'ALL' ? t('models.allFamilies') : fam}
                 </option>
               ))}
             </select>
@@ -422,71 +432,71 @@ export function ModelsPage() {
               onChange={(e) =>
                 setPrivacyFilter(e.target.value as 'ALL' | 'CLOUD_API' | 'SELF_HOSTED_LOCAL')
               }
-              aria-label="Filter by privacy classification"
-              className="px-2.5 py-1.5 text-xs rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#0B1230] dark:text-[#F1F5FD]"
+              aria-label={t('models.filterPrivacyAria')}
+              className="px-2.5 py-1.5 text-xs rounded-lg border border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-fg)]"
             >
-              <option value="ALL">All Environments</option>
-              <option value="CLOUD_API">Cloud API</option>
-              <option value="SELF_HOSTED_LOCAL">Self-Hosted Local</option>
+              <option value="ALL">{t('models.allEnvironments')}</option>
+              <option value="CLOUD_API">{t('models.cloudApi')}</option>
+              <option value="SELF_HOSTED_LOCAL">{t('models.selfHostedLocal')}</option>
             </select>
           </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#5A6786] dark:text-[#96A7CC]">
+          <table className="w-full text-start text-xs">
+            <thead className="border-b border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-mu)]">
               <tr>
-                <th className="px-5 py-3 font-medium">Model</th>
-                <th className="px-4 py-3 font-medium">Provider / Privacy</th>
-                <th className="px-4 py-3 font-medium">Family</th>
-                <th className="px-4 py-3 font-medium text-right">Context Window</th>
-                <th className="px-4 py-3 font-medium text-right">Pricing / 1M Tok</th>
-                <th className="px-4 py-3 font-medium">Roles</th>
-                <th className="px-5 py-3 font-medium text-right">Status</th>
+                <th className="px-5 py-3 font-medium">{t('models.colModel')}</th>
+                <th className="px-4 py-3 font-medium">{t('models.colProviderPrivacy')}</th>
+                <th className="px-4 py-3 font-medium">{t('models.colFamily')}</th>
+                <th className="px-4 py-3 font-medium text-end">{t('models.colContextWindow')}</th>
+                <th className="px-4 py-3 font-medium text-end">{t('models.colPricing')}</th>
+                <th className="px-4 py-3 font-medium">{t('models.colRoles')}</th>
+                <th className="px-5 py-3 font-medium text-end">{t('models.colStatus')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A]">
+            <tbody className="divide-y divide-[var(--cg-bd)]">
               {filteredModels.map((m) => {
                 const key = `${m.provider}:${m.modelId}`;
                 const pMeta = PROVIDER_META[m.provider];
                 return (
                   <tr
                     key={key}
-                    className="hover:bg-[#F5F7FC]/70 dark:hover:bg-[#15204B]/60 transition-colors"
+                    className="hover:bg-[var(--cg-bg)] transition-colors"
                   >
                     <td className="px-5 py-3">
-                      <div className="font-semibold text-[#0B1230] dark:text-[#F1F5FD]">
+                      <div className="font-semibold text-[var(--cg-fg)]">
                         {m.displayName}
                       </div>
-                      <div className="font-mono text-[11px] text-[#5A6786] dark:text-[#96A7CC]">
+                      <div className="font-mono text-[11px] text-[var(--cg-mu)]">
                         {m.modelId}
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className={`capitalize font-semibold ${pMeta?.accentText || 'text-[#0B1230] dark:text-[#F1F5FD]'}`}>
+                      <div className={`capitalize font-semibold ${pMeta?.accentText || 'text-[var(--cg-fg)]'}`}>
                         {m.provider}
                       </div>
-                      <div className="text-[11px] text-[#5A6786] dark:text-[#96A7CC]">
+                      <div className="text-[11px] text-[var(--cg-mu)]">
                         {m.privacyClassification === 'SELF_HOSTED_LOCAL'
-                          ? 'Self-Hosted Local'
-                          : 'Cloud API'}
+                          ? t('models.selfHostedLocal')
+                          : t('models.cloudApi')}
                       </div>
                     </td>
-                    <td className="px-4 py-3 font-mono text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-3 font-mono text-[var(--cg-mu)]">
                       {m.family}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
-                      {m.contextWindow.toLocaleString()}
+                    <td className="px-4 py-3 text-end font-mono tabular-nums text-[var(--cg-fg)]">
+                      {formatNumber(m.contextWindow, i18n.language)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
+                    <td className="px-4 py-3 text-end font-mono tabular-nums text-[var(--cg-fg)]">
                       {m.pricingKnown && m.inputCostPer1MTokensUsd !== null
                         ? `$${m.inputCostPer1MTokensUsd} / $${m.outputCostPer1MTokensUsd}`
-                        : 'Unknown'}
+                        : t('models.pricingUnknown')}
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-3 font-mono text-[11px] text-[var(--cg-mu)]">
                       {m.roleSuitability.join(', ')}
                     </td>
-                    <td className="px-5 py-3 text-right">
+                    <td className="px-5 py-3 text-end">
                       <div className="inline-flex justify-end">
                         <ProviderStatusLabel
                           status={m.availability}
@@ -503,59 +513,61 @@ export function ModelsPage() {
       </div>
 
       {/* Recent Gateway Executions */}
-      <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] overflow-hidden shadow-xs">
-        <div className="px-5 py-4 border-b border-[#E2E8F4] dark:border-[#1E2A4A]">
-          <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-            Recent Gateway Executions ({executions.length})
+      <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] overflow-hidden shadow-xs">
+        <div className="px-5 py-4 border-b border-[var(--cg-bd)]">
+          <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+            {t('models.recentExecutionsTitle', { count: executions.length })}
           </h2>
         </div>
         {executions.length === 0 ? (
-          <div className="p-6 text-xs text-[#5A6786] dark:text-[#96A7CC]">
-            No gateway executions recorded yet.
+          <div className="p-6 text-xs text-[var(--cg-mu)]">
+            {t('models.noExecutions')}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#E2E8F4] dark:border-[#1E2A4A] bg-[#F5F7FC] dark:bg-[#070B1E] text-[#5A6786] dark:text-[#96A7CC]">
+            <table className="w-full text-start text-xs">
+              <thead className="border-b border-[var(--cg-bd)] bg-[var(--cg-bg)] text-[var(--cg-mu)]">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Operation</th>
-                  <th className="px-4 py-3 font-medium">Provider / Model</th>
-                  <th className="px-4 py-3 font-medium">Role</th>
-                  <th className="px-4 py-3 font-medium text-right">Tokens</th>
-                  <th className="px-4 py-3 font-medium text-right">Latency</th>
-                  <th className="px-5 py-3 font-medium text-right">Status</th>
+                  <th className="px-5 py-3 font-medium">{t('models.colOperation')}</th>
+                  <th className="px-4 py-3 font-medium">{t('models.colProviderModel')}</th>
+                  <th className="px-4 py-3 font-medium">{t('models.colRole')}</th>
+                  <th className="px-4 py-3 font-medium text-end">{t('models.colTokens')}</th>
+                  <th className="px-4 py-3 font-medium text-end">{t('models.colLatency')}</th>
+                  <th className="px-5 py-3 font-medium text-end">{t('models.colStatus')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A]">
+              <tbody className="divide-y divide-[var(--cg-bd)]">
                 {executions.map((e) => (
                   <tr
                     key={e.id}
-                    className="hover:bg-[#F5F7FC]/60 dark:hover:bg-[#15204B]/50 transition-colors"
+                    className="hover:bg-[var(--cg-bg)] transition-colors"
                   >
-                    <td className="px-5 py-2.5 font-mono text-[#0B1230] dark:text-[#F1F5FD]">
+                    <td className="px-5 py-2.5 font-mono text-[var(--cg-fg)]">
                       {e.operation}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-2.5 font-mono text-[var(--cg-mu)]">
                       {e.provider}:{e.model}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-[#5A6786] dark:text-[#96A7CC]">
+                    <td className="px-4 py-2.5 font-mono text-[var(--cg-mu)]">
                       {e.role}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
-                      {e.totalTokens ?? 'UNKNOWN'}
+                    <td className="px-4 py-2.5 text-end font-mono tabular-nums text-[var(--cg-fg)]">
+                      {e.totalTokens !== null && e.totalTokens !== undefined
+                        ? formatNumber(e.totalTokens, i18n.language)
+                        : t('common.unknown')}
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#0B1230] dark:text-[#F1F5FD]">
-                      {e.latencyMs}ms
+                    <td className="px-4 py-2.5 text-end font-mono tabular-nums text-[var(--cg-fg)]">
+                      {formatNumber(e.latencyMs, i18n.language)}ms
                     </td>
-                    <td className="px-5 py-2.5 text-right font-mono font-semibold">
+                    <td className="px-5 py-2.5 text-end font-mono font-semibold">
                       <span
                         className={
                           e.status === 'SUCCESS'
-                            ? 'text-[#13A878] dark:text-[#34D399]'
-                            : 'text-[#E5484D] dark:text-[#F87171]'
+                            ? 'text-[var(--cg-lo)]'
+                            : 'text-[var(--cg-hi)]'
                         }
                       >
-                        {e.status}
+                        {translateStatus(e.status, t)}
                       </span>
                     </td>
                   </tr>

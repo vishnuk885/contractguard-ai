@@ -4,11 +4,31 @@ import {
   AIRequestPayload,
   AIResponsePayload,
   classifyHttpError,
+  classifyHttpStatusToHealth,
   ProviderAdapter,
 } from './ProviderAdapter.ts';
 
 const NON_CHAT_MODEL_PATTERN =
   /whisper|tts|orpheus|guard|safeguard|embed|vision-preview|speech/i;
+
+const RETIRED_GROQ_MODEL_ALIASES = new Set([
+  'llama-3.3-70b-versatile',
+  'llama-3.3-70b-specdec',
+  'llama-3.1-70b-versatile',
+  'llama3-70b-8192',
+  'llama3-8b-8192',
+  'mixtral-8x7b-32768',
+  'gemma2-9b-it',
+  'gemma-7b-it',
+]);
+
+export function normalizeGroqModelId(rawModel?: string | null): string {
+  const cleaned = String(rawModel || '').trim();
+  if (!cleaned || RETIRED_GROQ_MODEL_ALIASES.has(cleaned.toLowerCase())) {
+    return 'openai/gpt-oss-120b';
+  }
+  return cleaned;
+}
 
 export class GroqProvider implements ProviderAdapter {
   readonly id = 'groq' as const;
@@ -22,7 +42,7 @@ export class GroqProvider implements ProviderAdapter {
   }
 
   getDefaultModel(): string {
-    return process.env.GROQ_MODEL?.trim() || env.GROQ_MODEL || 'openai/gpt-oss-120b';
+    return normalizeGroqModelId(process.env.GROQ_MODEL || env.GROQ_MODEL);
   }
 
   async resolveActiveModel(): Promise<string> {
@@ -30,16 +50,12 @@ export class GroqProvider implements ProviderAdapter {
   }
 
   private static readonly FALLBACK_MODEL_PRIORITY = [
-    'llama-3.3-70b-versatile',
-    'llama-3.3-70b-specdec',
-    'llama-3.1-70b-versatile',
+    'openai/gpt-oss-120b',
     'meta-llama/llama-4-maverick-17b-16e-instruct',
     'meta-llama/llama-4-scout-17b-16e-instruct',
-    'openai/gpt-oss-120b',
     'qwen/qwen3-32b',
     'llama-3.1-8b-instant',
     'openai/gpt-oss-20b',
-    'gemma2-9b-it',
   ];
 
   getAvailableChatModels(): string[] {
@@ -119,11 +135,12 @@ export class GroqProvider implements ProviderAdapter {
       });
       const latencyMs = Date.now() - start;
       if (!res.ok) {
+        const errText = await res.text().catch(() => '');
         return {
           provider: this.id,
           configured: true,
           healthy: false,
-          status: 'ERROR' as const,
+          status: classifyHttpStatusToHealth(res.status, errText),
           latencyMs,
           message: `Groq returned HTTP ${res.status}`,
         };
@@ -241,8 +258,8 @@ export class GroqProvider implements ProviderAdapter {
     }
 
     const start = Date.now();
-    // Strictly execute exact requested/configured model — no silent model substitution
-    const model = request.model || this.getDefaultModel();
+    // Normalize retired Groq model aliases (e.g. llama-3.3-70b-versatile -> openai/gpt-oss-120b) without silent fallback
+    const model = normalizeGroqModelId(request.model || this.getDefaultModel());
     const timeoutSignal = AbortSignal.timeout(request.timeoutMs || env.AI_TIMEOUT_MS);
     const signal = request.signal
       ? AbortSignal.any([request.signal, timeoutSignal])

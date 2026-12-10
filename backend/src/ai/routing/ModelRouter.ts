@@ -5,11 +5,15 @@ import {
   RoutingMode,
   RoutingPolicy,
   SelectionMode,
+  isModelRoutableStatus,
 } from '../../../../shared/types.ts';
 import { env } from '../../config/env.ts';
 import {
   FIXED_ROUTING_MODELS,
   INDEPENDENT_VERIFICATION_MODEL,
+  getActiveGeminiModel,
+  getActiveGroqModel,
+  getFixedRoutingModels,
 } from '../usage/pricingConfig.ts';
 import { ModelRegistry } from '../registry/ModelRegistry.ts';
 
@@ -62,12 +66,12 @@ export function getMutualFallbackTarget(provider: ProviderId): {
   if (provider === 'groq') {
     return {
       provider: 'gemini',
-      model: process.env.GEMINI_MODEL?.trim() || env.GEMINI_MODEL || 'gemini-4-hydrogen',
+      model: getActiveGeminiModel(),
     };
   }
   return {
     provider: 'groq',
-    model: process.env.GROQ_MODEL?.trim() || env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    model: getActiveGroqModel(),
   };
 }
 
@@ -105,7 +109,7 @@ export class ModelRouter {
     const routingTimestamp = new Date().toISOString();
 
     const available = models.filter(
-      (m) => m.configured && m.availability !== 'UNREACHABLE' && m.availability !== 'ERROR'
+      (m) => m.configured && isModelRoutableStatus(m.availability)
     );
     const primaryAvailable = available.filter(
       (m) => m.provider === 'groq' || m.provider === 'gemini' || m.provider === 'ollama'
@@ -115,7 +119,7 @@ export class ModelRouter {
     for (const m of models) {
       if (!m.configured) {
         rejected.push({ provider: m.provider, model: m.modelId, reason: 'Provider not configured' });
-      } else if (m.availability === 'UNREACHABLE' || m.availability === 'ERROR') {
+      } else if (!isModelRoutableStatus(m.availability)) {
         rejected.push({
           provider: m.provider,
           model: m.modelId,
@@ -124,12 +128,9 @@ export class ModelRouter {
       }
     }
 
-    const recommendedSpec = FIXED_ROUTING_MODELS[routingLevel];
+    const recommendedSpec = getFixedRoutingModels()[routingLevel];
     const recommendedProvider = recommendedSpec.provider;
-    const recommendedModel =
-      recommendedProvider === 'groq'
-        ? process.env.GROQ_MODEL?.trim() || recommendedSpec.model
-        : process.env.GEMINI_MODEL?.trim() || recommendedSpec.model;
+    const recommendedModel = recommendedSpec.model;
 
     let selectedPrimaryProvider: ProviderId | null = recommendedProvider;
     let selectedPrimaryModel: string | null = recommendedModel;
@@ -340,8 +341,7 @@ export class ModelRouter {
         (m) =>
           m.provider === 'ollama' &&
           m.configured &&
-          m.availability !== 'UNREACHABLE' &&
-          m.availability !== 'ERROR'
+          isModelRoutableStatus(m.availability)
       );
       if (ollamaModel) {
         mode = 'manual';
@@ -349,7 +349,7 @@ export class ModelRouter {
       }
     }
     const defaultLevel: ComplexityLevel = params.estimatedInputTokens > 5000 ? 'HIGH' : 'LOW';
-    const fixed = FIXED_ROUTING_MODELS[defaultLevel];
+    const fixed = getFixedRoutingModels()[defaultLevel];
     return this.selectModelsForLevel({
       models: params.models,
       routingLevel: defaultLevel,

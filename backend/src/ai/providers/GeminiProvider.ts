@@ -4,6 +4,7 @@ import {
   AIProviderError,
   AIRequestPayload,
   AIResponsePayload,
+  classifyHttpStatusToHealth,
   ProviderAdapter,
 } from './ProviderAdapter.ts';
 
@@ -21,12 +22,14 @@ const RETIRED_GEMINI_MODEL_ALIASES = new Set([
   'gemini-pro',
 ]);
 
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+
 export function normalizeGeminiModelId(rawModel?: string | null): string {
   const cleaned = String(rawModel || '')
     .trim()
     .replace(/^models\//i, '');
   if (!cleaned || RETIRED_GEMINI_MODEL_ALIASES.has(cleaned.toLowerCase())) {
-    return 'gemini-4-hydrogen';
+    return DEFAULT_GEMINI_MODEL;
   }
   return cleaned;
 }
@@ -133,41 +136,83 @@ export class GeminiProvider implements ProviderAdapter {
     }
 
     const start = Date.now();
-    const targetModel = this.getDefaultModel();
-    try {
-      const timeoutMs = 15000;
-      const ai = this.createClient(timeoutMs);
-      const response = await ai.models.generateContent({
-        model: targetModel,
-        contents: 'Respond with OK.',
-        config: {
-          abortSignal: buildCombinedSignal(timeoutMs),
-          ...(supportsThinkingLevel(targetModel)
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-        },
-      });
-      const latencyMs = Date.now() - start;
-      return {
-        provider: this.id,
-        configured: true,
-        healthy: Boolean(response.text !== undefined),
-        status: 'READY' as const,
-        latencyMs,
-        message: `Connected to ${targetModel} in ${latencyMs}ms`,
-      };
-    } catch (err) {
-      const latencyMs = Date.now() - start;
-      const msg = err instanceof Error ? err.message : 'Gemini health check failed';
-      return {
-        provider: this.id,
-        configured: true,
-        healthy: false,
-        status: 'ERROR' as const,
-        latencyMs,
-        message: msg.slice(0, 180),
-      };
+    const primaryModel = this.getDefaultModel();
+    const modelsToTry =
+      primaryModel === 'gemini-4-hydrogen'
+        ? [primaryModel, DEFAULT_GEMINI_MODEL]
+        : [primaryModel];
+
+    let lastClassified: {
+      status: ReturnType<typeof classifyHttpStatusToHealth>;
+      message: string;
+    } | null = null;
+
+    for (let i = 0; i < modelsToTry.length; i++) {
+      const targetModel = modelsToTry[i];
+      try {
+        const timeoutMs = 15000;
+        const ai = this.createClient(timeoutMs);
+        const response = await ai.models.generateContent({
+          model: targetModel,
+          contents: 'Respond with OK.',
+          config: {
+            abortSignal: buildCombinedSignal(timeoutMs),
+            ...(supportsThinkingLevel(targetModel)
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+              : {}),
+          },
+        });
+        const latencyMs = Date.now() - start;
+        return {
+          provider: this.id,
+          configured: true,
+          healthy: Boolean(response.text !== undefined),
+          status: 'READY' as const,
+          latencyMs,
+          message: `Connected to ${targetModel} in ${latencyMs}ms`,
+        };
+      } catch (err: any) {
+        const msg = err instanceof Error ? err.message : 'Gemini health check failed';
+        const status = typeof err?.status === 'number' ? err.status : 0;
+        const isAuth =
+          status === 401 ||
+          status === 403 ||
+          /API_KEY_INVALID|PERMISSION_DENIED/i.test(msg);
+        const isQuota =
+          /quota.*exceeded|insufficient_quota|billing|exceeded.*current.*quota/i.test(msg) ||
+          (status === 429 && /quota/i.test(msg));
+        const isRate = status === 429 || /RESOURCE_EXHAUSTED|rate.?limit/i.test(msg);
+        const isTimeout = this.isTimeoutOrAbortError(err);
+        const classified = isAuth
+          ? ('AUTH_ERROR' as const)
+          : isQuota
+            ? ('QUOTA_EXCEEDED' as const)
+            : isRate
+              ? ('RATE_LIMIT' as const)
+              : isTimeout
+                ? ('UNREACHABLE' as const)
+                : status
+                  ? classifyHttpStatusToHealth(status, msg)
+                  : ('ERROR' as const);
+        lastClassified = { status: classified, message: msg.slice(0, 200) };
+
+        const canTryDefaultModel =
+          i < modelsToTry.length - 1 &&
+          (classified === 'QUOTA_EXCEEDED' || classified === 'ERROR' || status === 404);
+        if (!canTryDefaultModel) {
+          break;
+        }
+      }
     }
+
+    return {
+      provider: this.id,
+      configured: true,
+      healthy: false,
+      status: lastClassified?.status || ('ERROR' as const),
+      latencyMs: Date.now() - start,
+      message: lastClassified?.message || 'Gemini health check failed',
+    };
   }
 
   private buildProviderError(lastErr: any): AIProviderError {
@@ -180,7 +225,10 @@ export class GeminiProvider implements ProviderAdapter {
       msg.includes('API_KEY_INVALID') ||
       msg.includes('PERMISSION_DENIED');
     const isInvalid = !isTimeout && (status === 400 || status === 404 || msg.includes('NOT_FOUND'));
-    const isRate = status === 429 || msg.includes('RESOURCE_EXHAUSTED');
+    const isQuota =
+      (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) &&
+      /quota|billing|exceeded.*current.*quota|insufficient_quota/i.test(msg);
+    const isRate = !isQuota && (status === 429 || msg.includes('RESOURCE_EXHAUSTED'));
 
     return new AIProviderError({
       provider: 'gemini',
@@ -191,13 +239,51 @@ export class GeminiProvider implements ProviderAdapter {
           ? 'AUTH_ERROR'
           : isInvalid
             ? 'INVALID_REQUEST'
-            : isRate
-              ? 'RATE_LIMIT'
-              : 'TRANSIENT_SERVER_ERROR',
-      retryable: isTimeout || (!isAuth && !isInvalid),
+            : isQuota
+              ? 'QUOTA_EXCEEDED'
+              : isRate
+                ? 'RATE_LIMIT'
+                : 'TRANSIENT_SERVER_ERROR',
+      retryable: isTimeout || (!isAuth && !isInvalid && !isQuota),
       statusCode: status,
       retryAfterMs: isRate ? this.extractRetryAfterMs(msg) : undefined,
     });
+  }
+
+  private async executeSingleGenerate(
+    ai: GoogleGenAI,
+    modelToUse: string,
+    request: AIRequestPayload,
+    timeoutMs: number,
+    start: number
+  ): Promise<AIResponsePayload> {
+    const response = await ai.models.generateContent({
+      model: modelToUse,
+      contents: request.userContent,
+      config: {
+        systemInstruction: request.systemInstruction,
+        abortSignal: buildCombinedSignal(timeoutMs, request.signal),
+        ...(request.jsonMode ? { responseMimeType: 'application/json' } : {}),
+        ...(supportsThinkingLevel(modelToUse)
+          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+          : {}),
+      },
+    });
+
+    const latencyMs = Date.now() - start;
+    const text = (response.text ?? '').trim();
+    const usage = response.usageMetadata;
+
+    return {
+      provider: 'gemini',
+      model: modelToUse,
+      text,
+      inputTokens: typeof usage?.promptTokenCount === 'number' ? usage.promptTokenCount : null,
+      outputTokens:
+        typeof usage?.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : null,
+      totalTokens: typeof usage?.totalTokenCount === 'number' ? usage.totalTokenCount : null,
+      latencyMs,
+    };
   }
 
   async generate(request: AIRequestPayload): Promise<AIResponsePayload> {
@@ -216,36 +302,77 @@ export class GeminiProvider implements ProviderAdapter {
     const ai = this.createClient(timeoutMs);
 
     try {
-      const response = await ai.models.generateContent({
-        model: modelToUse,
-        contents: request.userContent,
-        config: {
-          systemInstruction: request.systemInstruction,
-          abortSignal: buildCombinedSignal(timeoutMs, request.signal),
-          ...(request.jsonMode ? { responseMimeType: 'application/json' } : {}),
-          ...(supportsThinkingLevel(modelToUse)
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-        },
-      });
-
-      const latencyMs = Date.now() - start;
-      const text = (response.text ?? '').trim();
-      const usage = response.usageMetadata;
-
-      return {
-        provider: 'gemini',
-        model: modelToUse,
-        text,
-        inputTokens: typeof usage?.promptTokenCount === 'number' ? usage.promptTokenCount : null,
-        outputTokens:
-          typeof usage?.candidatesTokenCount === 'number' ? usage.candidatesTokenCount : null,
-        totalTokens: typeof usage?.totalTokenCount === 'number' ? usage.totalTokenCount : null,
-        latencyMs,
-      };
+      return await this.executeSingleGenerate(ai, modelToUse, request, timeoutMs, start);
     } catch (err: any) {
-      throw this.buildProviderError(err);
+      const mapped = this.buildProviderError(err);
+      if (
+        modelToUse === 'gemini-4-hydrogen' &&
+        (mapped.errorType === 'QUOTA_EXCEEDED' || mapped.errorType === 'INVALID_REQUEST')
+      ) {
+        try {
+          return await this.executeSingleGenerate(
+            ai,
+            DEFAULT_GEMINI_MODEL,
+            request,
+            timeoutMs,
+            start
+          );
+        } catch (fallbackErr: any) {
+          throw this.buildProviderError(fallbackErr);
+        }
+      }
+      throw mapped;
     }
+  }
+
+  private async executeSingleStream(
+    ai: GoogleGenAI,
+    modelToUse: string,
+    request: AIRequestPayload,
+    timeoutMs: number,
+    start: number
+  ): Promise<AIResponsePayload> {
+    let accumulated = '';
+    let inputTokens: number | null = null;
+    let outputTokens: number | null = null;
+    let totalTokens: number | null = null;
+
+    const stream = await ai.models.generateContentStream({
+      model: modelToUse,
+      contents: request.userContent,
+      config: {
+        systemInstruction: request.systemInstruction,
+        abortSignal: buildCombinedSignal(timeoutMs, request.signal),
+        ...(request.jsonMode ? { responseMimeType: 'application/json' } : {}),
+        ...(supportsThinkingLevel(modelToUse)
+          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
+          : {}),
+      },
+    });
+
+    for await (const chunk of stream) {
+      const chunkText = chunk?.text ?? '';
+      if (chunkText) {
+        accumulated += chunkText;
+        request.onToken?.(chunkText);
+      }
+      const usage = chunk?.usageMetadata;
+      if (usage) {
+        if (typeof usage.promptTokenCount === 'number') inputTokens = usage.promptTokenCount;
+        if (typeof usage.candidatesTokenCount === 'number') outputTokens = usage.candidatesTokenCount;
+        if (typeof usage.totalTokenCount === 'number') totalTokens = usage.totalTokenCount;
+      }
+    }
+
+    return {
+      provider: 'gemini',
+      model: modelToUse,
+      text: accumulated.trim(),
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      latencyMs: Date.now() - start,
+    };
   }
 
   async generateStream(request: AIRequestPayload): Promise<AIResponsePayload> {
@@ -262,50 +389,28 @@ export class GeminiProvider implements ProviderAdapter {
     const timeoutMs = request.timeoutMs || env.AI_TIMEOUT_MS;
     const modelToUse = normalizeGeminiModelId(request.model || this.getDefaultModel());
     const ai = this.createClient(timeoutMs);
-    let accumulated = '';
-    let inputTokens: number | null = null;
-    let outputTokens: number | null = null;
-    let totalTokens: number | null = null;
 
     try {
-      const stream = await ai.models.generateContentStream({
-        model: modelToUse,
-        contents: request.userContent,
-        config: {
-          systemInstruction: request.systemInstruction,
-          abortSignal: buildCombinedSignal(timeoutMs, request.signal),
-          ...(request.jsonMode ? { responseMimeType: 'application/json' } : {}),
-          ...(supportsThinkingLevel(modelToUse)
-            ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
-            : {}),
-        },
-      });
-
-      for await (const chunk of stream) {
-        const chunkText = chunk?.text ?? '';
-        if (chunkText) {
-          accumulated += chunkText;
-          request.onToken?.(chunkText);
-        }
-        const usage = chunk?.usageMetadata;
-        if (usage) {
-          if (typeof usage.promptTokenCount === 'number') inputTokens = usage.promptTokenCount;
-          if (typeof usage.candidatesTokenCount === 'number') outputTokens = usage.candidatesTokenCount;
-          if (typeof usage.totalTokenCount === 'number') totalTokens = usage.totalTokenCount;
+      return await this.executeSingleStream(ai, modelToUse, request, timeoutMs, start);
+    } catch (err: any) {
+      const mapped = this.buildProviderError(err);
+      if (
+        modelToUse === 'gemini-4-hydrogen' &&
+        (mapped.errorType === 'QUOTA_EXCEEDED' || mapped.errorType === 'INVALID_REQUEST')
+      ) {
+        try {
+          return await this.executeSingleStream(
+            ai,
+            DEFAULT_GEMINI_MODEL,
+            request,
+            timeoutMs,
+            start
+          );
+        } catch (fallbackErr: any) {
+          throw this.buildProviderError(fallbackErr);
         }
       }
-
-      return {
-        provider: 'gemini',
-        model: modelToUse,
-        text: accumulated.trim(),
-        inputTokens,
-        outputTokens,
-        totalTokens,
-        latencyMs: Date.now() - start,
-      };
-    } catch (err: any) {
-      throw this.buildProviderError(err);
+      throw mapped;
     }
   }
 }

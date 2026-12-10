@@ -1,3 +1,4 @@
+import { getLanguageDefinition } from '../../../../shared/languages.ts';
 import { DocumentChunk, DocumentRecord, RoutingPolicy } from '../../../../shared/types.ts';
 import { PromptRegistry } from '../prompts/PromptRegistry.ts';
 import { OrchestrationContext } from './WorkflowTypes.ts';
@@ -29,8 +30,17 @@ export class ContextManager {
         .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[REDACTED_EMAIL]');
     }
 
+    const sourceLangDef = getLanguageDefinition(
+      ctx.sourceLanguage || ctx.document.primaryLanguage || 'en'
+    );
+    const targetLangDef = getLanguageDefinition(
+      ctx.resolvedOutputLanguage || ctx.sourceLanguage || ctx.document.primaryLanguage || 'en'
+    );
+
     const upstreamParts: string[] = [
       `Document: ${ctx.document.originalName} | Category: ${ctx.document.category}`,
+      `Document Source Language: ${sourceLangDef.englishName} (${sourceLangDef.code}) | Target Output Language: ${targetLangDef.englishName} (${targetLangDef.nativeName}, code=${targetLangDef.code})`,
+      `LANGUAGE REQUIREMENT: Write all prose fields (overviewSummary, finding title/explanation/recommendation, clause summary, missingClauses rationale, metadata summaries, deep review notes, verifier rationale) in ${targetLangDef.englishName} (${targetLangDef.code}). Keep EVERY "sourceQuote" strictly verbatim in the document's original ${sourceLangDef.englishName} (${sourceLangDef.code}) text so exact evidence verification succeeds.`,
     ];
 
     if (chunk) {

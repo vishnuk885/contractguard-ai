@@ -1,39 +1,70 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import {
+  getPermissionsForRole,
+  hasPermission,
+  isGlobalAdmin,
+  isOrgWideReader,
+  toCanonicalRole,
+} from '../../../shared/rbac.ts';
+import { Permission, UserDTO, UserRole } from '../../../shared/types.ts';
 import { env } from '../config/env.ts';
 import { db, StoredUser } from '../db/store.ts';
-import { UserDTO, UserRole } from '../../../shared/types.ts';
 
 export const AUTH_COOKIE_NAME = 'cg_session';
 
 export interface AuthenticatedRequest extends Request {
   user?: UserDTO;
+  sessionId?: string;
 }
 
 export function toUserDTO(user: StoredUser): UserDTO {
-  const normalizedRole: UserRole =
-    (user.role as string) === 'ADMIN' ? 'USER' : user.role || 'USER';
+  const canonicalRole = toCanonicalRole(user.role);
+  const rawRole = user.role || canonicalRole;
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: normalizedRole,
+    role: (user.role === 'USER' ? 'USER' : canonicalRole) as UserRole,
+    canonicalRole,
+    permissions: getPermissionsForRole(rawRole),
+    organizationId: user.organizationId || 'org-default',
+    organizationName: user.organizationName || 'ContractGuard Enterprise',
+    status: user.status || 'ACTIVE',
+    avatarUrl: user.avatarUrl || null,
     themePreference: user.themePreference || 'system',
+    uiLanguage: user.uiLanguage || 'en',
+    contractAnalysisLanguage: user.contractAnalysisLanguage || 'auto',
+    assistantResponseLanguage: user.assistantResponseLanguage || 'auto',
+    appearanceDensity: user.appearanceDensity || 'comfortable',
+    fontSize: user.fontSize || 'md',
+    accentColor: user.accentColor || 'teal',
+    sidebarCollapsed: user.sidebarCollapsed ?? false,
+    aiDetailLevel: user.aiDetailLevel || 'standard',
+    analysisDepth: user.analysisDepth || 'balanced',
+    autoVerification: user.autoVerification ?? true,
+    retentionDays: user.retentionDays ?? 365,
     notificationsEnabled: user.notificationsEnabled ?? true,
     defaultRoutingPolicy: user.defaultRoutingPolicy || env.DEFAULT_ROUTING_POLICY,
     defaultAiMode: user.defaultAiMode || env.DEFAULT_AI_MODE,
     monthlyBudgetUsd: user.monthlyBudgetUsd ?? env.DEFAULT_MONTHLY_AI_BUDGET,
+    emailVerified: user.emailVerified ?? true,
+    emailVerificationSentAt: user.emailVerificationSentAt ?? null,
+    subscriptionPlan: user.subscriptionPlan || 'FREE',
+    subscriptionStatus: user.subscriptionStatus || 'ACTIVE',
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
 }
 
-export function signAuthToken(user: StoredUser): string {
+export function signAuthToken(user: StoredUser, sessionId?: string): string {
   return jwt.sign(
     {
       sub: user.id,
       email: user.email,
       role: user.role,
+      orgId: user.organizationId || 'org-default',
+      sid: sessionId || undefined,
     },
     env.JWT_SECRET,
     { expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions['expiresIn'] }
@@ -93,7 +124,6 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
     }
 
     if (token) {
-      // CSRF check when authenticating via cookie on state-changing requests
       if (usingCookie && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
         const origin = req.headers.origin;
         const host = (req.headers['x-forwarded-host'] || req.headers.host) as string | undefined;
@@ -111,9 +141,19 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
       }
 
       try {
-        const decoded = jwt.verify(token, env.JWT_SECRET) as { sub: string };
+        const decoded = jwt.verify(token, env.JWT_SECRET) as { sub: string; sid?: string };
         const user = await db.findById('users', decoded.sub);
         if (user) {
+          if (user.status === 'SUSPENDED') {
+            return res.status(403).json({ error: 'Account has been suspended by an administrator.' });
+          }
+          if (decoded.sid) {
+            const sess = await db.findById('userSessions', decoded.sid);
+            if (sess && sess.revoked) {
+              return res.status(401).json({ errorCode: 'SESSION_REVOKED', error: 'Session has been revoked.' });
+            }
+            req.sessionId = decoded.sid;
+          }
           req.user = toUserDTO(user);
           return next();
         }
@@ -122,23 +162,55 @@ export async function requireAuth(req: AuthenticatedRequest, res: Response, next
       }
     }
 
-    return res.status(401).json({ error: 'Authentication required' });
+    return res.status(401).json({ errorCode: 'AUTH_REQUIRED', error: 'Authentication required' });
   } catch {
-    return res.status(401).json({ error: 'Invalid or expired authentication token' });
+    return res.status(401).json({ errorCode: 'AUTH_TOKEN_EXPIRED', error: 'Invalid or expired authentication token' });
   }
 }
 
-
 export function requireRole(...roles: UserRole[]) {
+  const canonicalAllowed = new Set(roles.map((r) => toCanonicalRole(r)));
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    if (!roles.includes(req.user.role)) {
+    const userCanonical = toCanonicalRole(req.user.role);
+    if (!roles.includes(req.user.role) && !canonicalAllowed.has(userCanonical)) {
       return res.status(403).json({ error: 'Insufficient permissions for this action' });
     }
     return next();
   };
+}
+
+export function requirePermission(...permissions: Permission[]) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ errorCode: 'AUTH_REQUIRED', error: 'Authentication required' });
+    }
+    const granted = permissions.every((perm) => hasPermission(req.user!.role, perm));
+    if (!granted) {
+      return res.status(403).json({
+        errorCode: 'PERMISSION_DENIED',
+        error: `Missing required permission: ${permissions.join(', ')}`,
+        code: 'PERMISSION_DENIED',
+      });
+    }
+    return next();
+  };
+}
+
+export function canViewOrganizationResource(
+  user: UserDTO,
+  resource: { ownerId?: string | null; organizationId?: string | null }
+): boolean {
+  if (isGlobalAdmin(user.role)) return true;
+  if (resource.ownerId && resource.ownerId === user.id) return true;
+  if (isOrgWideReader(user.role)) {
+    const userOrg = user.organizationId || 'org-default';
+    const resOrg = resource.organizationId || 'org-default';
+    return userOrg === resOrg;
+  }
+  return false;
 }
 
 // Recursively blocks MongoDB $ operator injection and __proto__/constructor pollution

@@ -1,0 +1,19 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    command: ["npm", "run", "dev"]
+    environment:
+      NODE_ENV: development
+      DISABLE_HMR: "true"
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017/contractguard}
+      NLP_SERVICE_URL: ${NLP_SERVICE_URL:-http://nlp-service:8001}
+    volumes:
+      - ./frontend:/app/frontend
+      - ./backend:/app/backend
+      - ./shared:/app/shared
+      - ./server.ts:/app/server.ts
+      - app_uploads:/app/uploads
+      - app_data:/app/.data

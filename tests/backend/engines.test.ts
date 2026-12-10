@@ -119,8 +119,8 @@ describe('ContractGuardAI Core Engines', () => {
   });
 
   it('normalizes retired Gemini model aliases, extracts wrapped JSON, and handles optional metadata fields cleanly', () => {
-    expect(normalizeGeminiModelId('gemini-2.0-flash')).toBe('gemini-4-hydrogen');
-    expect(normalizeGeminiModelId('models/gemini-1.5-pro')).toBe('gemini-4-hydrogen');
+    expect(normalizeGeminiModelId('gemini-2.0-flash')).toBe('gemini-2.5-flash');
+    expect(normalizeGeminiModelId('models/gemini-1.5-pro')).toBe('gemini-2.5-flash');
     expect(normalizeGeminiModelId('gemini-3.8-flash')).toBe('gemini-3.8-flash');
 
     const wrapped = 'Here is the structured analysis:\n```json\n{"clauses":[],"findings":[],"obligations":[],"missingClauses":[]}\n```\nDone.';
@@ -201,6 +201,20 @@ describe('ContractGuardAI Core Engines', () => {
       globalThis.fetch = origFetch;
       if (prevKey === undefined) delete process.env.GROQ_API_KEY;
       else process.env.GROQ_API_KEY = prevKey;
+    }
+  });
+
+  it('normalizes legacy GROQ_MODEL alias llama-3.3-70b-versatile to openai/gpt-oss-120b', async () => {
+    const { GroqProvider, normalizeGroqModelId } = await import('../../backend/src/ai/providers/GroqProvider.ts');
+    const prevModel = process.env.GROQ_MODEL;
+    process.env.GROQ_MODEL = 'llama-3.3-70b-versatile';
+    try {
+      expect(normalizeGroqModelId('llama-3.3-70b-versatile')).toBe('openai/gpt-oss-120b');
+      expect(normalizeGroqModelId('openai/gpt-oss-120b')).toBe('openai/gpt-oss-120b');
+      expect(new GroqProvider().getDefaultModel()).toBe('openai/gpt-oss-120b');
+    } finally {
+      if (prevModel === undefined) delete process.env.GROQ_MODEL;
+      else process.env.GROQ_MODEL = prevModel;
     }
   });
 });

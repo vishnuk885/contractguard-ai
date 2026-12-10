@@ -1,3 +1,4 @@
+import { hasPermission, toCanonicalRole } from '../../../../shared/rbac.ts';
 import { db } from '../../db/store.ts';
 import { RiskFinding } from '../../../../shared/types.ts';
 
@@ -11,13 +12,28 @@ export interface HumanReviewEvaluation {
 }
 
 export class HumanReviewManager {
-  static async evaluateAndAssign(findings: RiskFinding[]): Promise<HumanReviewEvaluation> {
+  static async evaluateAndAssign(
+    findings: RiskFinding[],
+    options?: { organizationId?: string; ownerId?: string }
+  ): Promise<HumanReviewEvaluation> {
+    const targetOrg = options?.organizationId || 'org-default';
+    const ownerId = options?.ownerId;
+
     const reviewers = await db.findAll(
       'users',
-      (u) => u.role === 'LEGAL_REVIEWER'
+      (u) =>
+        u.status !== 'SUSPENDED' &&
+        hasPermission(u.role, 'reviews.approve') &&
+        (!ownerId || u.id !== ownerId) &&
+        ((u.organizationId || 'org-default') === targetOrg || (u.organizationId || 'org-default') === 'org-default' || targetOrg === 'org-default')
     );
-    const preferredReviewer = reviewers[0] || null;
+    const preferredReviewer =
+      reviewers.find((u) => toCanonicalRole(u.role) === 'MANAGER_REVIEWER') ||
+      reviewers.find((u) => toCanonicalRole(u.role) === 'ORG_ADMIN') ||
+      reviewers[0] ||
+      null;
     const assignedReviewerName = preferredReviewer ? preferredReviewer.name : 'Legal Review Queue';
+    const assignedReviewerId = preferredReviewer ? preferredReviewer.id : null;
 
     const escalationReasons = new Set<string>();
 
@@ -45,7 +61,7 @@ export class HumanReviewManager {
 
       const needsReview =
         reasons.length > 0 ||
-        f.reviewStatus === 'PENDING_REVIEW';
+        (f.reviewStatus !== 'NONE' && Boolean(f.reviewStatus));
 
       reasons.forEach((r) => escalationReasons.add(r));
 
@@ -62,26 +78,42 @@ export class HumanReviewManager {
         return {
           ...f,
           reviewPriority: priority,
+          assignedReviewerId: f.assignedReviewerId ?? null,
           assignedReviewer: f.assignedReviewer ?? null,
         };
       }
 
-      // Preserve already-decided review status if previously finalized
-      const keepExistingFinal =
+      // Preserve already-decided or escalated review status if previously updated
+      const keepExistingStatus =
         f.reviewStatus === 'APPROVED' ||
         f.reviewStatus === 'REJECTED' ||
+        f.reviewStatus === 'MODIFIED' ||
         f.reviewStatus === 'SEVERITY_MODIFIED' ||
-        f.reviewStatus === 'OVERRIDDEN';
+        f.reviewStatus === 'OVERRIDDEN' ||
+        f.reviewStatus === 'REQUIRES_EVIDENCE' ||
+        f.reviewStatus === 'ESCALATED' ||
+        f.reviewStatus === 'ASSIGNED' ||
+        f.reviewStatus === 'IN_REVIEW';
+
+      const defaultStatus: RiskFinding['reviewStatus'] = assignedReviewerId ? 'ASSIGNED' : 'PENDING_REVIEW';
 
       return {
         ...f,
-        reviewStatus: keepExistingFinal ? f.reviewStatus : ('PENDING_REVIEW' as const),
+        reviewStatus: keepExistingStatus ? f.reviewStatus : defaultStatus,
         reviewPriority: priority,
+        assignedReviewerId: f.assignedReviewerId || assignedReviewerId,
         assignedReviewer: f.assignedReviewer || assignedReviewerName,
       };
     });
 
-    const pending = updated.filter((f) => f.reviewStatus === 'PENDING_REVIEW');
+    const pending = updated.filter(
+      (f) =>
+        f.reviewStatus === 'PENDING_REVIEW' ||
+        f.reviewStatus === 'ASSIGNED' ||
+        f.reviewStatus === 'IN_REVIEW' ||
+        f.reviewStatus === 'REQUIRES_EVIDENCE' ||
+        f.reviewStatus === 'ESCALATED'
+    );
 
     return {
       flaggedFindings: updated,

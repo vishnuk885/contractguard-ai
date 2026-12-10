@@ -172,6 +172,9 @@ export class ConditionalExecutor {
   }
 
   static async evaluateHumanReview(ctx: OrchestrationContext) {
-    return HumanReviewManager.evaluateAndAssign(ctx.findings);
+    return HumanReviewManager.evaluateAndAssign(ctx.findings, {
+      organizationId: ctx.document.organizationId || ctx.user.organizationId || 'org-default',
+      ownerId: ctx.user.id,
+    });
   }
 }

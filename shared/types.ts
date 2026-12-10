@@ -1,6 +1,8 @@
 import type { LegalDocumentCategoryValue } from './legalDocumentTypes.ts';
+import type { CanonicalUserRole, LegacyUserRole, Permission, UserRole } from './rbac.ts';
+import type { LanguageDirection, SupportedLanguageCode } from './languages.ts';
 
-export type UserRole = 'LEGAL_REVIEWER' | 'USER';
+export type { CanonicalUserRole, LegacyUserRole, Permission, UserRole, LanguageDirection, SupportedLanguageCode };
 
 export type ProviderId = 'gemini' | 'groq' | 'openrouter' | 'ollama';
 
@@ -82,11 +84,32 @@ export interface UserDTO {
   name: string;
   email: string;
   role: UserRole;
+  canonicalRole?: CanonicalUserRole;
+  permissions?: Permission[];
+  organizationId?: string;
+  organizationName?: string;
+  status?: 'ACTIVE' | 'SUSPENDED';
+  avatarUrl?: string | null;
   themePreference: 'light' | 'dark' | 'system';
+  uiLanguage?: SupportedLanguageCode;
+  contractAnalysisLanguage?: 'auto' | SupportedLanguageCode;
+  assistantResponseLanguage?: 'auto' | SupportedLanguageCode;
+  appearanceDensity?: 'comfortable' | 'compact';
+  fontSize?: 'sm' | 'md' | 'lg';
+  accentColor?: 'teal' | 'navy' | 'emerald' | 'indigo';
+  sidebarCollapsed?: boolean;
+  aiDetailLevel?: 'concise' | 'standard' | 'comprehensive';
+  analysisDepth?: 'fast' | 'balanced' | 'deep';
+  autoVerification?: boolean;
+  retentionDays?: number;
   notificationsEnabled: boolean;
   defaultRoutingPolicy: RoutingPolicy;
   defaultAiMode: SelectionMode;
   monthlyBudgetUsd: number;
+  emailVerified?: boolean;
+  emailVerificationSentAt?: string | null;
+  subscriptionPlan?: SubscriptionPlanCode;
+  subscriptionStatus?: SubscriptionStatus;
   createdAt: string;
   updatedAt: string;
 }
@@ -116,8 +139,10 @@ export type UsageCategory =
   | 'INDEPENDENT_VERIFICATION'
   | 'THIRD_MODEL_VERIFICATION'
   | 'DOCUMENT_PROCESSING'
+  | 'TRANSLATION'
   | 'EVALUATION'
-  | 'COMPARISON';
+  | 'COMPARISON'
+  | 'ASSISTANT_CHAT';
 
 export type CostSource = 'ACTUAL' | 'ESTIMATED' | 'UNKNOWN';
 
@@ -165,6 +190,8 @@ export interface CrossClauseConflict {
   description: string;
   impact: string;
   recommendation: string;
+  conflictingValues?: string[];
+  isNumericOrDateContradiction?: boolean;
 }
 
 export interface AmbiguousProvision {
@@ -304,10 +331,11 @@ export interface ContractRecord {
   id: string;
   ownerId: string;
   ownerName: string;
+  organizationId?: string;
   originalName: string;
   storedName: string;
   mimeType: string;
-  extension: 'pdf' | 'docx' | 'txt';
+  extension: 'pdf' | 'docx' | 'doc' | 'txt';
   inputType: 'upload' | 'text';
   sizeBytes: number;
   sha256: string;
@@ -317,7 +345,17 @@ export interface ContractRecord {
   pages: DocumentPage[];
   chunks: DocumentChunk[];
   wordCount: number;
-  status: 'UPLOADED' | 'PROCESSING' | 'ANALYZED' | 'FAILED';
+  primaryLanguage?: SupportedLanguageCode;
+  languageConfidence?: number;
+  languageDistribution?: Array<{ code: string; name: string; percentage: number }>;
+  isMixedLanguage?: boolean;
+  ocrUsed?: boolean;
+  currentVersion?: number;
+  tags?: string[];
+  assignedReviewerIds?: string[];
+  archivedAt?: string | null;
+  duplicateOfDocumentId?: string | null;
+  status: 'UPLOADED' | 'PROCESSING' | 'ANALYZED' | 'FAILED' | 'ARCHIVED';
   createdAt: string;
   updatedAt: string;
 }
@@ -326,10 +364,11 @@ export interface DocumentRecord {
   id: string;
   ownerId: string;
   ownerName: string;
+  organizationId?: string;
   originalName: string;
   storedName: string;
   mimeType: string;
-  extension: 'pdf' | 'docx' | 'txt';
+  extension: 'pdf' | 'docx' | 'doc' | 'txt';
   inputType?: 'upload' | 'text';
   sizeBytes: number;
   sha256: string;
@@ -339,7 +378,17 @@ export interface DocumentRecord {
   pages: DocumentPage[];
   chunks: DocumentChunk[];
   wordCount: number;
-  status: 'UPLOADED' | 'PROCESSING' | 'ANALYZED' | 'FAILED';
+  primaryLanguage?: SupportedLanguageCode;
+  languageConfidence?: number;
+  languageDistribution?: Array<{ code: string; name: string; percentage: number }>;
+  isMixedLanguage?: boolean;
+  ocrUsed?: boolean;
+  currentVersion?: number;
+  tags?: string[];
+  assignedReviewerIds?: string[];
+  archivedAt?: string | null;
+  duplicateOfDocumentId?: string | null;
+  status: 'UPLOADED' | 'PROCESSING' | 'ANALYZED' | 'FAILED' | 'ARCHIVED';
   createdAt: string;
   updatedAt: string;
 }
@@ -377,10 +426,19 @@ export interface FieldDifference {
   note: string;
 }
 
+export type FindingNature =
+  | 'ACTUAL_RISK'
+  | 'MISSING_PROTECTION'
+  | 'AMBIGUOUS_LANGUAGE'
+  | 'CONTRADICTION'
+  | 'ADMINISTRATIVE_INCOMPLETENESS'
+  | 'UNVERIFIED';
+
 export interface RiskFinding {
   findingId: string;
   category: RiskCategory;
   detailedCategory?: string;
+  findingNature?: FindingNature;
   severity: RiskSeverity;
   title: string;
   explanation: string;
@@ -404,8 +462,20 @@ export interface RiskFinding {
   fieldDifferences?: FieldDifference[];
   evidenceVerified: boolean;
   verificationStatus: VerificationStatus;
-  reviewStatus: 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'SEVERITY_MODIFIED' | 'OVERRIDDEN' | 'NONE';
+  reviewStatus:
+    | 'PENDING_REVIEW'
+    | 'ASSIGNED'
+    | 'IN_REVIEW'
+    | 'APPROVED'
+    | 'REJECTED'
+    | 'MODIFIED'
+    | 'SEVERITY_MODIFIED'
+    | 'OVERRIDDEN'
+    | 'REQUIRES_EVIDENCE'
+    | 'ESCALATED'
+    | 'NONE';
   reviewPriority?: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  assignedReviewerId?: string | null;
   assignedReviewer?: string | null;
   reviewedBy?: string | null;
   reviewNotes?: string | null;
@@ -417,10 +487,67 @@ export interface ContractObligation {
   party: string;
   description: string;
   dueDateOrCadence: string;
+  conditions?: string | null;
+  pageNumber?: number | null;
   clauseReference: string;
   sourceQuote: string;
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
   evidenceVerified: boolean;
+}
+
+export type FieldProvenanceStatus =
+  | 'EXPLICIT'
+  | 'MISSING'
+  | 'PLACEHOLDER'
+  | 'AMBIGUOUS'
+  | 'CONTRADICTORY'
+  | 'NOT_APPLICABLE';
+
+export interface FieldProvenance {
+  fieldName: string;
+  label: string;
+  value: string | string[] | null;
+  originalText?: string | null;
+  sourceClause?: string | null;
+  pageNumber?: number | null;
+  confidence: number;
+  status: FieldProvenanceStatus;
+  note?: string;
+}
+
+export interface DocumentTypeDetection {
+  detectedCategory: ContractCategory;
+  detectedLabel: string;
+  confidence: number;
+  signals: string[];
+  wasAutoDetected: boolean;
+}
+
+export interface IncompletePlaceholderItem {
+  text: string;
+  kind:
+    | 'BRACKET_PLACEHOLDER'
+    | 'BLANK_LINE'
+    | 'TBD_MARKER'
+    | 'EMPTY_SECTION'
+    | 'CUTOFF_CLAUSE'
+    | 'UNSIGNED_SIGNATURE';
+  lineNumber: number;
+  context: string;
+}
+
+export interface IncompleteDraftReport {
+  isIncomplete: boolean;
+  completenessStatus: 'COMPLETE' | 'PARTIAL_DRAFT' | 'HIGHLY_INCOMPLETE' | 'MINIMAL_SHORT';
+  completenessScore: number;
+  isShortDocument: boolean;
+  missingSections: string[];
+  placeholders: IncompletePlaceholderItem[];
+  undefinedTerms: string[];
+  unsignedExecutionBlock: boolean;
+  contradictionsDetected: number;
+  humanReviewRecommended: boolean;
+  summaryNotes: string[];
 }
 
 export interface MissingClauseItem {
@@ -506,6 +633,7 @@ export interface ContractAnalysisRecord {
   id: string;
   documentId: string;
   ownerId: string;
+  organizationId?: string;
   workflowId: string;
   status:
     | 'PENDING'
@@ -576,6 +704,14 @@ export interface ContractAnalysisRecord {
   fallbackUsed?: boolean;
   fallbackDetails?: FallbackEventDetails | null;
   clarificationRequest?: ClarificationRequest | null;
+  documentTypeDetected?: DocumentTypeDetection | null;
+  completenessReport?: IncompleteDraftReport | null;
+  fieldProvenance?: FieldProvenance[];
+  humanReviewRecommended?: boolean;
+  humanReviewReasons?: string[];
+  sourceLanguage?: string;
+  analysisOutputLanguage?: 'auto' | SupportedLanguageCode;
+  languageCapabilitiesNote?: string | null;
   errorCode?: string | null;
   errorMessage?: string | null;
   budgetCheck?: {
@@ -784,13 +920,41 @@ export interface ReviewRecord {
   documentOwnerId: string;
   reviewerId: string;
   reviewerName: string;
-  decision: 'APPROVED' | 'REJECTED' | 'SEVERITY_MODIFIED' | 'OVERRIDDEN' | 'REQUEST_MORE_ANALYSIS';
+  reviewerRole?: UserRole;
+  decision:
+    | 'APPROVED'
+    | 'REJECTED'
+    | 'MODIFIED'
+    | 'SEVERITY_MODIFIED'
+    | 'OVERRIDDEN'
+    | 'REQUEST_EVIDENCE'
+    | 'REQUEST_MORE_ANALYSIS'
+    | 'ESCALATED';
+  previousStatus?: RiskFinding['reviewStatus'];
+  newStatus?: RiskFinding['reviewStatus'];
   previousSeverity: RiskSeverity;
   newSeverity: RiskSeverity;
+  assignedReviewerId?: string | null;
   comment: string;
   justification: string;
   humanConfirmed: boolean;
   createdAt: string;
+}
+
+export type ProviderHealthStatus =
+  | 'READY'
+  | 'CONFIGURED'
+  | 'DEGRADED'
+  | 'RATE_LIMIT'
+  | 'QUOTA_EXCEEDED'
+  | 'AUTH_ERROR'
+  | 'UNREACHABLE'
+  | 'NOT_CONFIGURED'
+  | 'ERROR';
+
+export function isModelRoutableStatus(status?: ProviderHealthStatus | null): boolean {
+  if (!status) return true;
+  return status === 'READY' || status === 'CONFIGURED' || status === 'DEGRADED';
 }
 
 export interface ModelMetadata {
@@ -808,29 +972,52 @@ export interface ModelMetadata {
   inputCostPer1MTokensUsd: number | null;
   outputCostPer1MTokensUsd: number | null;
   configured: boolean;
-  availability: 'READY' | 'NOT_CONFIGURED' | 'UNREACHABLE' | 'ERROR';
+  availability: ProviderHealthStatus;
   avgLatencyMs: number | null;
 }
 
 export interface UsageRecord {
   id: string;
   userId: string;
+  organizationId?: string | null;
+  contractId?: string | null;
+  contractVersionId?: string | number | null;
   analysisId?: string | null;
+  conversationId?: string | null;
+  executionId?: string | null;
+  parentExecutionId?: string | null;
   provider: ProviderId;
   model: string;
+  requestedProvider?: ProviderId | null;
+  requestedModel?: string | null;
+  actualProvider?: ProviderId | null;
+  actualModel?: string | null;
   operation: string;
   usageCategory: UsageCategory;
+  status?: 'SUCCESS' | 'FAILED' | 'TIMEOUT' | 'VALIDATION_FAILED';
+  latencyMs?: number | null;
   inputTokens: number | null;
   outputTokens: number | null;
   totalTokens: number | null;
   estimatedTokens: number;
-  tokenSource: 'REPORTED' | 'UNKNOWN';
+  tokenSource: 'REPORTED' | 'ESTIMATED' | 'UNKNOWN';
   estimatedCostUsd: number | null;
   reportedCostUsd: number | null;
   actualCostUsd?: number | null;
+  estimatedCostInr?: number | null;
+  actualCostInr?: number | null;
+  currency?: 'USD' | 'INR';
   costSource?: CostSource;
   fallbackUsed?: boolean;
+  isEvaluation?: boolean;
   pricingVersion: string;
+  pricingSnapshot?: {
+    inputCostPer1MTokensUsd: number | null;
+    outputCostPer1MTokensUsd: number | null;
+    fxUsdToInr: number;
+  } | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
   createdAt: string;
 }
 
@@ -930,5 +1117,540 @@ export interface AnalysisStreamEvent {
   workflow?: AIWorkflowRecord;
   error?: string;
 }
+
+// ==================== MULTILINGUAL NLP, RAG & ASSISTANT TYPES ====================
+
+export interface OrganizationRecord {
+  id: string;
+  name: string;
+  slug: string;
+  plan: 'FREE' | 'TEAM' | 'ENTERPRISE';
+  defaultLanguage: SupportedLanguageCode;
+  retentionDays: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContractVersionRecord {
+  id: string;
+  contractId: string;
+  ownerId: string;
+  versionNumber: number;
+  sha256: string;
+  originalName: string;
+  wordCount: number;
+  pageCount: number;
+  changeNote: string;
+  extractedText: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SegmentLanguageInfo {
+  segmentIndex: number;
+  heading: string;
+  languageCode: string;
+  languageName: string;
+  script: string;
+  direction: LanguageDirection;
+  confidence: number;
+  excerpt: string;
+}
+
+export interface LanguageDetectionResult {
+  primaryLanguage: string;
+  primaryLanguageName: string;
+  script: string;
+  direction: LanguageDirection;
+  confidence: number;
+  isMixedLanguage: boolean;
+  secondaryLanguages: Array<{ code: string; name: string; percentage: number }>;
+  segmentBreakdown: SegmentLanguageInfo[];
+  capabilitiesNote: string | null;
+}
+
+export interface SpellingIssue {
+  id: string;
+  token: string;
+  suggestion: string | null;
+  candidates: string[];
+  issueType: 'SPELLING' | 'TYPOGRAPHY' | 'REPEATED_WORD' | 'SPACING' | 'DIACRITIC' | 'MIXED_SCRIPT';
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  sentence: string;
+  clauseRef: string;
+  startOffset: number;
+  endOffset: number;
+  confidence: number;
+  explanation: string;
+}
+
+export interface GrammarIssue {
+  id: string;
+  ruleId: string;
+  category:
+    | 'SUBJECT_VERB_AGREEMENT'
+    | 'TENSE_CONSISTENCY'
+    | 'ARTICLE_USAGE'
+    | 'PREPOSITION'
+    | 'PRONOUN_NUMBER'
+    | 'FRAGMENT'
+    | 'RUN_ON'
+    | 'AMBIGUOUS_CONDITIONAL'
+    | 'PUNCTUATION'
+    | 'MODAL_CONSISTENCY';
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  spanText: string;
+  sentence: string;
+  suggestion: string;
+  explanation: string;
+  clauseRef: string;
+  startOffset: number;
+  endOffset: number;
+  confidence: number;
+}
+
+export interface SentenceFormationSuggestion {
+  id: string;
+  issueType:
+    | 'OVERLONG_SENTENCE'
+    | 'PASSIVE_VOICE'
+    | 'AMBIGUOUS_MODIFIER'
+    | 'EMBEDDED_CLAUSE_OVERLOAD'
+    | 'UNSTRUCTURED_LIST';
+  originalSentence: string;
+  suggestedRewrite: string;
+  rationale: string;
+  clauseRef: string;
+  wordCount: number;
+  preservesLegalMeaning: boolean;
+}
+
+export interface ReadabilityProfile {
+  languageCode: string;
+  metricName: string;
+  score: number;
+  gradeLevel: string;
+  complexityLabel: 'PLAIN' | 'STANDARD' | 'DENSE_LEGAL' | 'HIGHLY_COMPLEX';
+  avgSentenceLength: number;
+  avgWordLength: number;
+  complexWordRatio: number;
+  passiveVoiceRatio: number;
+  modalDensityPer100Words: number;
+  clauseCount: number;
+  sentenceCount: number;
+  wordCount: number;
+  note: string;
+}
+
+export interface ExtractedEntityItem {
+  id: string;
+  entityType:
+    | 'PARTY'
+    | 'PERSON'
+    | 'ORGANIZATION'
+    | 'ADDRESS'
+    | 'DATE'
+    | 'MONETARY_AMOUNT'
+    | 'CURRENCY'
+    | 'JURISDICTION'
+    | 'LEGAL_REFERENCE'
+    | 'DURATION'
+    | 'PERCENTAGE'
+    | 'CONTACT'
+    | 'DEFINED_TERM';
+  text: string;
+  normalizedValue: string;
+  clauseRef: string;
+  startOffset: number;
+  endOffset: number;
+  confidence: number;
+  verificationStatus: 'UNVERIFIED' | 'VERIFIED' | 'CORRECTED' | 'DISMISSED';
+  correctedValue?: string | null;
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+}
+
+export interface NLPClauseItem {
+  clauseId: string;
+  heading: string;
+  clauseRef: string;
+  text: string;
+  predictedCategories: Array<{ category: string; confidence: number }>;
+  languageCode: string;
+  wordCount: number;
+  obligationCount: number;
+  ambiguityScore: number;
+  riskSignals: string[];
+  startOffset: number;
+  endOffset: number;
+}
+
+export interface SemanticAnalysisResult {
+  obligationsExtracted: Array<{
+    clauseRef: string;
+    obligor: string;
+    modality: 'MANDATORY' | 'PROHIBITED' | 'PERMISSIVE' | 'CONDITIONAL';
+    condition: string | null;
+    deadline?: string | null;
+    negated?: boolean;
+    action: string;
+    sourceQuote: string;
+  }>;
+  rightsGranted: Array<{
+    clauseRef: string;
+    holder: string;
+    rightSummary: string;
+    sourceQuote: string;
+  }>;
+  ambiguities: Array<{
+    clauseRef: string;
+    phrase: string;
+    reason: string;
+    sentence: string;
+  }>;
+  similarClausePairs: Array<{
+    clauseA: string;
+    clauseB: string;
+    similarity: number;
+    note: string;
+  }>;
+  contradictions: Array<{
+    clauseA: string;
+    clauseB: string;
+    topic: string;
+    severity: 'HIGH' | 'MEDIUM';
+    explanation: string;
+  }>;
+  coreferences?: Array<{
+    clauseRef: string;
+    pronounOrTerm: string;
+    referent: string;
+  }>;
+}
+
+export interface NLPRiskItem {
+  id: string;
+  kind: 'POTENTIAL_CONTRACT_RISK' | 'LEGAL_OR_DRAFTING_DEFECT' | 'MISSING_PROTECTION';
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  title: string;
+  description: string;
+  clauseRef: string;
+  sourceQuote: string;
+  recommendation: string;
+}
+
+export interface ConsistencyCheckItem {
+  id: string;
+  checkType: 'DEFINED_TERM_UNUSED' | 'TERM_UNDEFINED_USE' | 'DATE_MISMATCH' | 'AMOUNT_MISMATCH' | 'CROSS_REF_BROKEN' | 'TERMINOLOGY_DRIFT';
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  title: string;
+  details: string;
+  clauseRefs: string[];
+}
+
+export interface NLPAnalysisRecord {
+  id: string;
+  contractId: string;
+  ownerId: string;
+  organizationId?: string;
+  engine: 'python_fastapi_nlp' | 'hybrid_ts_nlp_fallback';
+  engineVersion: string;
+  languageDetection: LanguageDetectionResult;
+  spellingIssues: SpellingIssue[];
+  grammarIssues: GrammarIssue[];
+  sentenceFormations: SentenceFormationSuggestion[];
+  readability: ReadabilityProfile;
+  entities: ExtractedEntityItem[];
+  clauses: NLPClauseItem[];
+  semantic: SemanticAnalysisResult;
+  nlpRisks: NLPRiskItem[];
+  missingClauses: Array<{ clauseName: string; importance: string; rationale: string }>;
+  consistencyChecks: ConsistencyCheckItem[];
+  limitations: string[];
+  overallQualityScore: number;
+  languageHealthScore: number;
+  legalStructureScore: number;
+  processingDurationMs: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TranslatedSegmentItem {
+  segmentIndex: number;
+  heading: string;
+  sourceText: string;
+  translatedText: string;
+  sourceLanguage: string;
+  targetLanguage: string;
+}
+
+export interface TranslationRecord {
+  id: string;
+  contractId: string;
+  ownerId: string;
+  sourceLanguage: string;
+  targetLanguage: SupportedLanguageCode;
+  scope: 'FULL_DOCUMENT' | 'CLAUSES' | 'SUMMARY' | 'ENTITIES' | 'SELECTION';
+  sourceHash: string;
+  translatedTitle: string;
+  translatedSummary: string;
+  alignedSegments: TranslatedSegmentItem[];
+  disclaimers: string[];
+  isTranslation: true;
+  authoritativeLanguage: string;
+  provider: ProviderId | 'DETERMINISTIC';
+  model: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MessageCitation {
+  contractId: string;
+  contractName: string;
+  clauseRef: string;
+  pageNumber: number | null;
+  quote: string;
+  relevanceScore: number;
+}
+
+export interface ConversationRecord {
+  id: string;
+  userId: string;
+  organizationId?: string;
+  contractId: string | null;
+  contractIds?: string[];
+  contractName: string | null;
+  title: string;
+  responseLanguage: 'auto' | SupportedLanguageCode;
+  pinned: boolean;
+  messageCount: number;
+  lastMessageAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatMessageRecord {
+  id: string;
+  conversationId: string;
+  contractId: string | null;
+  userId: string;
+  role: 'user' | 'assistant';
+  content: string;
+  responseLanguage: SupportedLanguageCode;
+  citations: MessageCitation[];
+  suggestedFollowUps: string[];
+  evidenceVerified: boolean;
+  queryCategory?: string;
+  provider?: ProviderId | null;
+  model?: string | null;
+  feedback?: 'HELPFUL' | 'NOT_HELPFUL' | null;
+  feedbackNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface IndexedContractChunkRecord {
+  id: string;
+  contractId: string;
+  ownerId: string;
+  organizationId?: string;
+  documentVersion: number;
+  chunkIndex: number;
+  section: string;
+  heading: string;
+  pageNumber: number | null;
+  startOffset: number;
+  endOffset: number;
+  text: string;
+  language: string;
+  tokenEstimate: number;
+  embedding: number[];
+  embeddingModel: string;
+  embeddingDims: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UserSessionRecord {
+  id: string;
+  userId: string;
+  userAgent: string;
+  ipAddress: string;
+  lastActiveAt: string;
+  revoked: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LoginHistoryRecord {
+  id: string;
+  userId: string | null;
+  email: string;
+  status: 'SUCCESS' | 'FAILED';
+  ipAddress: string;
+  userAgent: string;
+  reason: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NotificationRecord {
+  id: string;
+  userId: string;
+  organizationId?: string;
+  type: 'ANALYSIS' | 'NLP' | 'REVIEW' | 'SYSTEM' | 'SECURITY';
+  title: string;
+  message: string;
+  link?: string | null;
+  read: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ==================== SUBSCRIPTION, RAZORPAY BILLING (INR) & ENTITLEMENTS ====================
+
+export type SubscriptionPlanCode = 'FREE' | 'MONTHLY' | 'YEARLY';
+
+export type SubscriptionStatus =
+  | 'ACTIVE'
+  | 'CANCELLED'
+  | 'EXPIRED'
+  | 'PAST_DUE'
+  | 'PENDING_PAYMENT';
+
+export interface PlanEntitlementLimits {
+  maxDocumentsPerMonth: number;
+  maxAnalysesPerMonth: number;
+  maxFileSizeMb: number;
+  maxAssistantMessagesPerMonth: number;
+  allowAdvancedNlp: boolean;
+  allowMultilingualAnalysis: boolean;
+  allowMultilingualTranslation: boolean;
+  allowMultiContractAssistant: boolean;
+  allowVerificationCenter: boolean;
+  allowModelComparison: boolean;
+  allowReportExport: boolean;
+}
+
+export interface PlanDefinition {
+  code: SubscriptionPlanCode;
+  name: string;
+  tagline: string;
+  currency: 'INR';
+  priceInr: number;
+  pricePaise: number;
+  billingInterval: 'month' | 'year' | 'free';
+  effectiveMonthlyInr: number;
+  savingsPercent: number;
+  savingsAmountInr: number;
+  limits: PlanEntitlementLimits;
+  features: string[];
+}
+
+export interface UserEntitlements {
+  planCode: SubscriptionPlanCode;
+  planName: string;
+  status: SubscriptionStatus;
+  isPaid: boolean;
+  isExpired: boolean;
+  cancelAtPeriodEnd: boolean;
+  currentPeriodEnd: string | null;
+  limits: PlanEntitlementLimits;
+  usage: {
+    documentsThisMonth: number;
+    analysesThisMonth: number;
+    assistantMessagesThisMonth: number;
+  };
+  remaining: {
+    documents: number;
+    analyses: number;
+    assistantMessages: number;
+  };
+}
+
+export interface SubscriptionRecord {
+  id: string;
+  userId: string;
+  organizationId?: string;
+  planCode: SubscriptionPlanCode;
+  planId?: SubscriptionPlanCode;
+  planName?: string;
+  billingInterval?: 'month' | 'year' | 'free';
+  status: SubscriptionStatus;
+  billingProvider: 'RAZORPAY' | 'INTERNAL';
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
+  razorpaySubscriptionId?: string | null;
+  currency: 'INR';
+  amount?: number;
+  amountInr: number;
+  amountPaise: number;
+  currentPeriodStart: string;
+  currentPeriodEnd: string | null;
+  nextBillingDate?: string | null;
+  cancelAtPeriodEnd: boolean;
+  cancelledAt?: string | null;
+  expiredAt?: string | null;
+  usageLimits?: PlanEntitlementLimits;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  userId: string;
+  subscriptionId: string;
+  planCode: SubscriptionPlanCode;
+  billingProvider: 'RAZORPAY';
+  razorpayOrderId: string;
+  razorpayPaymentId?: string | null;
+  razorpaySignatureVerified: boolean;
+  currency: 'INR';
+  amountInr: number;
+  amountPaise: number;
+  status: 'CREATED' | 'CAPTURED' | 'FAILED' | 'REFUNDED';
+  failureReason?: string | null;
+  invoiceId?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InvoiceRecord {
+  id: string;
+  invoiceNumber: string;
+  userId: string;
+  subscriptionId: string;
+  paymentId: string;
+  planCode: SubscriptionPlanCode;
+  currency: 'INR';
+  subtotalInr: number;
+  taxInr: number;
+  totalInr: number;
+  status: 'PAID' | 'VOID';
+  issuedAt: string;
+  periodStart: string;
+  periodEnd: string | null;
+  billingName: string;
+  billingEmail: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WebhookEventRecord {
+  id: string;
+  provider: 'RAZORPAY';
+  eventKey: string;
+  eventType: string;
+  signatureVerified: boolean;
+  processed: boolean;
+  status: 'PROCESSED' | 'IGNORED' | 'FAILED';
+  payloadSummary: string;
+  processedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
 
 

@@ -1,21 +1,33 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
+export type AppearanceDensity = 'comfortable' | 'compact';
+export type FontSizeScale = 'sm' | 'md' | 'lg';
+export type AccentColor = 'teal' | 'navy' | 'emerald' | 'indigo';
 
 interface ThemeContextValue {
   theme: ThemeMode;
   resolvedTheme: 'light' | 'dark';
   setTheme: (mode: ThemeMode) => void;
+  density: AppearanceDensity;
+  setDensity: (density: AppearanceDensity) => void;
+  fontSize: FontSizeScale;
+  setFontSize: (fontSize: FontSizeScale) => void;
+  accentColor: AccentColor;
+  setAccentColor: (accent: AccentColor) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setTheme] = useState<ThemeMode>('light');
+  const [theme, setTheme] = useState<ThemeMode>('dark');
+  const [density, setDensity] = useState<AppearanceDensity>('comfortable');
+  const [fontSize, setFontSize] = useState<FontSizeScale>('md');
+  const [accentColor, setAccentColor] = useState<AccentColor>('teal');
   const [systemDark, setSystemDark] = useState<boolean>(() =>
     typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-color-scheme: dark)').matches
-      : false
+      : true
   );
 
   useEffect(() => {
@@ -33,13 +45,30 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     const root = document.documentElement;
     if (resolvedTheme === 'dark') {
       root.classList.add('dark');
+      root.classList.remove('light');
     } else {
       root.classList.remove('dark');
+      root.classList.add('light');
     }
-  }, [resolvedTheme]);
+    root.dataset.density = density;
+    root.dataset.fontSize = fontSize;
+    root.dataset.accent = accentColor;
+  }, [resolvedTheme, density, fontSize, accentColor]);
 
   return (
-    <ThemeContext.Provider value={{ theme, resolvedTheme, setTheme }}>
+    <ThemeContext.Provider
+      value={{
+        theme,
+        resolvedTheme,
+        setTheme,
+        density,
+        setDensity,
+        fontSize,
+        setFontSize,
+        accentColor,
+        setAccentColor,
+      }}
+    >
       {children}
     </ThemeContext.Provider>
   );

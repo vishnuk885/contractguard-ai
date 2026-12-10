@@ -7,3 +7,6 @@ uploads
 .env.local
 *.log
 coverage
+.aistudio
+workspace
+*.bundle

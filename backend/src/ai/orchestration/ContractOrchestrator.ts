@@ -7,6 +7,7 @@ import {
   ProviderId,
   RoutingPolicy,
   SelectionMode,
+  SupportedLanguageCode,
   UserDTO,
 } from '../../../../shared/types.ts';
 import { OrchestrationEngine } from './OrchestrationEngine.ts';
@@ -20,6 +21,7 @@ export class ContractOrchestrator {
     executionPattern?: ExecutionType;
     manualPrimary?: { provider: ProviderId; model: string };
     manualVerifier?: { provider: ProviderId; model: string };
+    analysisOutputLanguage?: 'auto' | SupportedLanguageCode;
     budgetAuthorized?: boolean;
     allowFallback?: boolean;
     skipClarification?: boolean;

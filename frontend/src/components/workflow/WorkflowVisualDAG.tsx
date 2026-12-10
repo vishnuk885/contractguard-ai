@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { OrchestrationNodeRecord } from '../../../../shared/types.ts';
+import { translateStatus } from '../../i18n/formatters.ts';
 
 interface WorkflowVisualDAGProps {
   nodes: OrchestrationNodeRecord[];
@@ -35,56 +37,56 @@ function getStageStatusStyle(node: OrchestrationNodeRecord) {
 
   if (node.status === 'RUNNING') {
     return {
-      card: 'border-[#246BFD] bg-[#246BFD]/10 dark:bg-[#246BFD]/20 shadow-sm',
-      text: 'text-[#246BFD] dark:text-[#19D5E8]',
-      edge: '#246BFD',
+      card: 'border-[var(--cg-ac)] bg-[var(--cg-mdb)] shadow-sm',
+      text: 'text-[var(--cg-ac)]',
+      edge: '#C2A15F',
       Icon: Clock,
     };
   }
   if (node.status === 'FAILED') {
     return {
-      card: 'border-[#E5484D] bg-[#E5484D]/10 dark:bg-[#E5484D]/18',
-      text: 'text-[#E5484D] dark:text-[#F87171]',
-      edge: '#E5484D',
+      card: 'border-[var(--cg-hi)] bg-[var(--cg-hib)]',
+      text: 'text-[var(--cg-hi)]',
+      edge: '#E07A70',
       Icon: AlertCircle,
     };
   }
   if (node.status === 'AWAITING_CLARIFICATION' || node.status === 'AWAITING_AUTH') {
     return {
-      card: 'border-[#F97316] bg-[#F97316]/12 dark:bg-[#F97316]/20',
-      text: 'text-[#F97316] dark:text-[#FB923C]',
-      edge: '#F97316',
+      card: 'border-[var(--cg-md)] bg-[var(--cg-mdb)]',
+      text: 'text-[var(--cg-md)]',
+      edge: '#D9A94E',
       Icon: HelpCircle,
     };
   }
   if (node.status === 'COMPLETED' && isVerificationStage) {
     return {
-      card: 'border-[#7957FF] bg-[#7957FF]/10 dark:bg-[#7957FF]/20',
-      text: 'text-[#7957FF] dark:text-[#A78BFA]',
-      edge: '#7957FF',
+      card: 'border-[var(--cg-ac)] bg-[var(--cg-bg2)]',
+      text: 'text-[var(--cg-ac)]',
+      edge: '#C2A15F',
       Icon: ShieldCheck,
     };
   }
   if (node.status === 'COMPLETED') {
     return {
-      card: 'border-[#13C7A5] bg-[#13C7A5]/10 dark:bg-[#13C7A5]/18',
-      text: 'text-[#13A878] dark:text-[#34D399]',
-      edge: '#13C7A5',
+      card: 'border-[var(--cg-lo)] bg-[var(--cg-lob)]',
+      text: 'text-[var(--cg-lo)]',
+      edge: '#6FB88C',
       Icon: CheckCircle2,
     };
   }
   if (node.status === 'SKIPPED') {
     return {
-      card: 'border-[#96A7CC]/45 bg-[#F5F7FC] dark:bg-[#0B1230]/80 opacity-75',
-      text: 'text-[#5A6786] dark:text-[#96A7CC]',
-      edge: '#96A7CC',
+      card: 'border-[var(--cg-bd)] bg-[var(--cg-bg)] opacity-75',
+      text: 'text-[var(--cg-mu)]',
+      edge: '#8E938D',
       Icon: SkipForward,
     };
   }
   return {
-    card: 'border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#070B1E]',
-    text: 'text-[#5A6786] dark:text-[#96A7CC]',
-    edge: '#96A7CC',
+    card: 'border-[var(--cg-bd)] bg-[var(--cg-bg2)]',
+    text: 'text-[var(--cg-mu)]',
+    edge: '#8E938D',
     Icon: Clock,
   };
 }
@@ -94,6 +96,7 @@ export function WorkflowVisualDAG({
   selectedStageId,
   onSelectNode,
 }: WorkflowVisualDAGProps) {
+  const { t } = useTranslation();
   const [zoom, setZoom] = useState(1);
 
   const layout = useMemo(() => {
@@ -154,49 +157,48 @@ export function WorkflowVisualDAG({
   }, [nodes]);
 
   return (
-    <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] overflow-hidden shadow-xs">
+    <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] overflow-hidden shadow-xs">
       {/* Header & Legend */}
-      <div className="px-5 py-3.5 border-b border-[#E2E8F4] dark:border-[#1E2A4A] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-5 py-3.5 border-b border-[var(--cg-bd)] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <GitBranch className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8]" />
-          <h2 className="text-sm font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
-            Orchestration DAG
+          <GitBranch className="w-4 h-4 text-[var(--cg-ac)]" />
+          <h2 className="text-sm font-display font-bold text-[var(--cg-fg)]">
+            {t('workflow.dagTitle')}
           </h2>
-          <span className="text-xs font-mono text-[#5A6786] dark:text-[#96A7CC]">
-            ({nodes.length} nodes)
+          <span className="text-xs font-mono text-[var(--cg-mu)]">
+            ({nodes.length} {t('common.items')})
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono">
-          <span className="text-[#246BFD] dark:text-[#19D5E8]">● Running</span>
-          <span className="text-[#13A878] dark:text-[#34D399]">● Completed</span>
-          <span className="text-[#7957FF] dark:text-[#A78BFA]">● Verification</span>
-          <span className="text-[#F97316] dark:text-[#FB923C]">● Clarification / Auth</span>
-          <span className="text-[#E5484D] dark:text-[#F87171]">● Failed</span>
-          <span className="text-[#5A6786] dark:text-[#96A7CC]">● Pending / Skipped</span>
+          <span className="text-[var(--cg-md)]">● {t('dag.statusActive')}</span>
+          <span className="text-[var(--cg-lo)]">● {t('dag.statusDone')}</span>
+          <span className="text-[var(--cg-ac)]">● {t('dag.independentVerification')}</span>
+          <span className="text-[var(--cg-hi)]">● {t('dag.statusFailed')}</span>
+          <span className="text-[var(--cg-mu)]">● {t('dag.statusPending')}</span>
 
-          <div className="flex items-center gap-1 border border-[#E2E8F4] dark:border-[#1E2A4A] rounded-md px-1 py-0.5 ml-1">
+          <div className="flex items-center gap-1 border border-[var(--cg-bd)] rounded-md px-1 py-0.5 ms-1">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.1).toFixed(2))))}
-              className="p-1 hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] rounded"
-              aria-label="Zoom out DAG"
+              className="p-1 hover:bg-[var(--cg-bg)] rounded text-[var(--cg-fg)]"
+              aria-label={t('dag.zoomOut')}
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
               type="button"
               onClick={() => setZoom(1)}
-              className="px-1.5 text-[11px] tabular-nums"
-              title="Reset zoom"
+              className="px-1.5 text-[11px] tabular-nums text-[var(--cg-fg)]"
+              title={t('common.reset')}
             >
               {Math.round(zoom * 100)}%
             </button>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(1.25, Number((z + 0.1).toFixed(2))))}
-              className="p-1 hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] rounded"
-              aria-label="Zoom in DAG"
+              className="p-1 hover:bg-[var(--cg-bg)] rounded text-[var(--cg-fg)]"
+              aria-label={t('dag.zoomIn')}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
@@ -205,7 +207,7 @@ export function WorkflowVisualDAG({
       </div>
 
       {/* Scrollable DAG Canvas */}
-      <div className="overflow-x-auto bg-[#F5F7FC]/65 dark:bg-[#070B1E]/75 p-2">
+      <div className="overflow-x-auto bg-[var(--cg-bg)] p-2">
         <div
           className="relative origin-top-left transition-transform duration-150"
           style={{
@@ -259,32 +261,32 @@ export function WorkflowVisualDAG({
                 type="button"
                 onClick={() => onSelectNode(node)}
                 style={{ left: x, top: y, width: NODE_WIDTH, height: NODE_HEIGHT }}
-                className={`absolute text-left rounded-xl border p-3 transition-all flex flex-col justify-between ${style.card} ${
+                className={`absolute text-start rounded-[var(--cg-radius)] border p-3 transition-all flex flex-col justify-between ${style.card} ${
                   isSelected
-                    ? 'ring-2 ring-[#246BFD] dark:ring-[#19D5E8] scale-[1.02] z-10'
+                    ? 'ring-2 ring-[var(--cg-ac)] scale-[1.02] z-10'
                     : 'hover:shadow-md'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className={`inline-flex items-center gap-1 text-[10px] font-mono font-semibold uppercase ${style.text}`}>
                     <Icon className="w-3 h-3 shrink-0" />
-                    <span className="truncate">{node.status.replace(/_/g, ' ')}</span>
+                    <span className="truncate">{translateStatus(node.status, t)}</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[#5A6786] dark:text-[#96A7CC] shrink-0">
-                    {node.parallelGroup && <Layers className="w-3 h-3 text-[#246BFD] dark:text-[#19D5E8]" />}
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono text-[var(--cg-mu)] shrink-0">
+                    {node.parallelGroup && <Layers className="w-3 h-3 text-[var(--cg-ac)]" />}
                     {node.executionType}
                   </span>
                 </div>
 
-                <div className="text-xs font-semibold text-[#0B1230] dark:text-[#F1F5FD] leading-tight line-clamp-2">
+                <div className="text-xs font-semibold text-[var(--cg-fg)] leading-tight line-clamp-2">
                   {node.label}
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[#5A6786] dark:text-[#96A7CC] tabular-nums">
+                <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--cg-mu)] tabular-nums">
                   <span className="truncate">
                     {node.selectedProvider
                       ? `${node.selectedProvider}:${node.selectedModel}`
-                      : node.selectedModel || 'Deterministic'}
+                      : node.selectedModel || t('dag.deterministic')}
                   </span>
                   <span className="shrink-0">
                     {node.durationMs !== null && node.durationMs !== undefined ? `${node.durationMs}ms` : '—'}

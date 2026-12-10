@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import cors from 'cors';
 import express, { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
@@ -6,9 +7,43 @@ import { apiRouter } from './routes/apiRouter.ts';
 import { noSqlSanitizer } from './security/authMiddleware.ts';
 import { logger, redactSecrets } from './utils/logger.ts';
 
+export interface CorrelatedRequest extends Request {
+  requestId?: string;
+  rawBody?: Buffer;
+}
+
 export function createExpressApp() {
   const app = express();
   app.set('trust proxy', 1);
+
+  app.use((req: CorrelatedRequest, res: Response, next: NextFunction) => {
+    const incomingIdRaw = req.headers['x-request-id'];
+    const incomingId = Array.isArray(incomingIdRaw) ? incomingIdRaw[0] : incomingIdRaw;
+    const validIncoming =
+      typeof incomingId === 'string' && /^[A-Za-z0-9._-]{8,64}$/.test(incomingId.trim())
+        ? incomingId.trim()
+        : null;
+    const requestId = validIncoming || crypto.randomUUID();
+    req.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+
+    const startMs = Date.now();
+    res.on('finish', () => {
+      if (process.env.NODE_ENV === 'test' && req.path === '/api/health/live') {
+        return;
+      }
+      if (req.path.startsWith('/api')) {
+        logger.info('HTTP request completed', {
+          requestId,
+          method: req.method,
+          path: req.path,
+          statusCode: res.statusCode,
+          durationMs: Date.now() - startMs,
+        });
+      }
+    });
+    next();
+  });
 
   app.use(
     helmet({
@@ -84,18 +119,25 @@ export function createExpressApp() {
     })
   );
 
-  app.use(express.json({ limit: '5mb' }));
+  app.use(
+    express.json({
+      limit: '5mb',
+      verify: (req, _res, buf) => {
+        (req as CorrelatedRequest).rawBody = buf;
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: true, limit: '5mb' }));
   app.use(noSqlSanitizer);
 
   app.use('/api', apiRouter);
 
   // Safe error handler that never leaks secrets or stack traces
-  app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  app.use((err: Error, req: CorrelatedRequest, res: Response, _next: NextFunction) => {
     const safeMsg = redactSecrets(err.message || 'Internal server error');
-    logger.error('Unhandled API error', { error: safeMsg });
+    logger.error('Unhandled API error', { requestId: req.requestId, error: safeMsg });
     if (res.headersSent) return;
-    res.status(500).json({ error: safeMsg });
+    res.status(500).json({ error: safeMsg, requestId: req.requestId });
   });
 
   return app;

@@ -1,0 +1,5 @@
+[
+  "nlp-service/tests/test_nlp_engine.py::test_english_spelling_grammar_ner_and_contradiction",
+  "nlp-service/tests/test_nlp_engine.py::test_health_endpoint",
+  "nlp-service/tests/test_nlp_engine.py::test_multilingual_telugu_hindi_arabic_and_spanish"
+]

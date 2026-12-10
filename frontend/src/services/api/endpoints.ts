@@ -4,6 +4,16 @@ export const API_ENDPOINTS = {
     register: '/auth/register',
     me: '/auth/me',
     logout: '/auth/logout',
+    verifyEmail: '/auth/verify-email',
+    resendVerification: '/auth/resend-verification',
+  },
+  contracts: {
+    list: '/contracts',
+    byId: (id: string) => `/contracts/${id}`,
+    tags: (id: string) => `/contracts/${id}/tags`,
+    archive: (id: string) => `/contracts/${id}/archive`,
+    restore: (id: string) => `/contracts/${id}/restore`,
+    compare: '/contracts/compare',
   },
   documents: {
     list: '/documents',
@@ -37,6 +47,7 @@ export const API_ENDPOINTS = {
     list: '/models',
     health: '/models/health',
     compare: '/models/compare',
+    pricing: '/models/pricing',
     routing: '/routing',
   },
   reports: {
@@ -47,6 +58,8 @@ export const API_ENDPOINTS = {
   },
   dashboard: '/dashboard',
   usage: '/usage',
+  usageByContract: (contractId: string) => `/usage/contracts/${contractId}`,
+  usageExport: '/usage/export',
   usageBudget: '/usage/budget',
   evaluation: '/evaluation',
   evaluationRun: '/evaluation/run',

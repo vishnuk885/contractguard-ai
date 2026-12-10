@@ -815,6 +815,7 @@ describe('Multi-Stage AI Orchestration & Multi-Model Verification (20 Scenarios)
       outputTokens: 60,
       totalTokens: 160,
       executionId: db.newId(),
+      parentExecutionId: 'none',
       fallbackUsed: false,
       retryCount: 0,
     });
@@ -885,6 +886,7 @@ describe('Multi-Stage AI Orchestration & Multi-Model Verification (20 Scenarios)
       outputTokens: 60,
       totalTokens: 160,
       executionId: db.newId(),
+      parentExecutionId: 'none',
       fallbackUsed: false,
       retryCount: 0,
     });
@@ -956,6 +958,7 @@ describe('Multi-Stage AI Orchestration & Multi-Model Verification (20 Scenarios)
         outputTokens: 60,
         totalTokens: 160,
         executionId: db.newId(),
+        parentExecutionId: 'none',
         fallbackUsed: false,
         retryCount: 0,
       })
@@ -980,6 +983,7 @@ describe('Multi-Stage AI Orchestration & Multi-Model Verification (20 Scenarios)
         outputTokens: 60,
         totalTokens: 170,
         executionId: db.newId(),
+        parentExecutionId: 'none',
         fallbackUsed: false,
         retryCount: 0,
       });
@@ -1063,6 +1067,7 @@ describe('Multi-Stage AI Orchestration & Multi-Model Verification (20 Scenarios)
       outputTokens: 60,
       totalTokens: 160,
       executionId: db.newId(),
+      parentExecutionId: 'none',
       fallbackUsed: false,
       retryCount: 0,
     });
@@ -1180,6 +1185,7 @@ describe('Multi-Stage AI Orchestration & Multi-Model Verification (20 Scenarios)
       outputTokens: 60,
       totalTokens: 180,
       executionId: db.newId(),
+      parentExecutionId: 'none',
       fallbackUsed: false,
       retryCount: 0,
     });

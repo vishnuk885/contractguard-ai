@@ -14,7 +14,7 @@ const EnvSchema = z.object({
   JWT_EXPIRES_IN: z.string().default('1d'),
   CORS_ORIGIN: z.string().optional().default(''),
   GEMINI_API_KEY: z.string().optional().default(''),
-  GEMINI_MODEL: z.string().optional().default('gemini-4-hydrogen'),
+  GEMINI_MODEL: z.string().optional().default('gemini-2.5-flash'),
   GROQ_API_KEY: z.string().optional().default(''),
   GROQ_MODEL: z.string().optional().default('openai/gpt-oss-120b'),
   OPENROUTER_API_KEY: z.string().optional().default(''),
@@ -36,8 +36,15 @@ const EnvSchema = z.object({
   AI_TIMEOUT_MS: z.coerce.number().int().min(5000).max(180000).default(45000),
   MAX_LLM_CONCURRENCY: z.coerce.number().int().min(1).max(10).default(5),
   DEFAULT_MONTHLY_AI_BUDGET: z.coerce.number().min(0).default(50),
+  NLP_SERVICE_URL: z.string().optional().default('http://127.0.0.1:8001'),
+  EMBEDDING_MODEL: z.string().optional().default('gemini-embedding-2'),
   UPLOAD_MAX_SIZE_MB: z.coerce.number().min(1).max(50).default(20),
   UPLOAD_DIR: z.string().default('uploads'),
+  RAZORPAY_KEY_ID: z.string().optional().default(''),
+  RAZORPAY_KEY_SECRET: z.string().optional().default(''),
+  RAZORPAY_WEBHOOK_SECRET: z.string().optional().default(''),
+  PAYMENT_MODE: z.enum(['test', 'live', 'TEST', 'LIVE']).default('test').transform((v) => v.toLowerCase() as 'test' | 'live'),
+  APP_URL: z.string().optional().default(''),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertCircle,
   AlertTriangle,
@@ -11,6 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { RiskSeverity, VerificationStatus } from '../../../shared/types.ts';
+import { isRtlLanguage } from '../../../shared/languages.ts';
+import { translateSeverity, translateVerificationStatus } from '../i18n/formatters.ts';
 
 interface ToastItem {
   id: string;
@@ -23,6 +26,7 @@ const ToastContext = createContext<{
 } | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
+  const { t: tr } = useTranslation();
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const reduced = useReducedMotion();
 
@@ -39,7 +43,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"
+        className="fixed bottom-4 end-4 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"
       >
         <AnimatePresence initial={false}>
           {toasts.map((t) => (
@@ -49,26 +53,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
               transition={{ duration: 0.18 }}
-              className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] text-[#0B1230] dark:text-[#F1F5FD] shadow-lg text-sm"
+              className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] text-[var(--cg-fg)] shadow-lg text-sm"
             >
               {t.type === 'success' && (
-                <CheckCircle2 className="w-4 h-4 text-[#13A878] dark:text-[#34D399] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-4 h-4 text-[var(--cg-lo)] shrink-0 mt-0.5" />
               )}
               {t.type === 'error' && (
-                <AlertCircle className="w-4 h-4 text-[#E5484D] dark:text-[#F87171] shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-[var(--cg-hi)] shrink-0 mt-0.5" />
               )}
               {t.type === 'warning' && (
-                <AlertTriangle className="w-4 h-4 text-[#F97316] dark:text-[#FB923C] shrink-0 mt-0.5" />
+                <AlertTriangle className="w-4 h-4 text-[var(--cg-md)] shrink-0 mt-0.5" />
               )}
               {t.type === 'info' && (
-                <Info className="w-4 h-4 text-[#246BFD] dark:text-[#19D5E8] shrink-0 mt-0.5" />
+                <Info className="w-4 h-4 text-[var(--cg-ac)] shrink-0 mt-0.5" />
               )}
               <span className="flex-1 leading-snug text-xs sm:text-sm">{t.message}</span>
               <button
                 type="button"
                 onClick={() => setToasts((prev) => prev.filter((item) => item.id !== t.id))}
-                className="text-[#5A6786] hover:text-[#0B1230] dark:text-[#96A7CC] dark:hover:text-white p-0.5 rounded"
-                aria-label="Dismiss notification"
+                className="text-[var(--cg-mu)] hover:text-[var(--cg-fg)] p-0.5 rounded"
+                aria-label={tr('common.dismissNotification')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -104,20 +108,18 @@ export function Button({
         : 'px-4 py-2 text-xs sm:text-sm';
 
   const variantCls =
-    variant === 'primary'
-      ? 'bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 text-white shadow-xs'
-      : variant === 'accent'
-        ? 'bg-gradient-to-r from-[#7957FF] to-[#246BFD] hover:brightness-105 text-white shadow-xs'
-        : variant === 'danger'
-          ? 'bg-[#E5484D] hover:bg-[#D1383D] text-white'
-          : variant === 'ghost'
-            ? 'text-[#5A6786] dark:text-[#96A7CC] hover:bg-[#EDF1FA] dark:hover:bg-[#15204B]'
-            : 'border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#F5F7FC] dark:hover:bg-[#15204B]';
+    variant === 'primary' || variant === 'accent'
+      ? 'bg-[var(--cg-ac)] hover:brightness-105 text-[var(--cg-acfg)]'
+      : variant === 'danger'
+        ? 'bg-[var(--cg-hib)] border border-[var(--cg-hi)]/40 text-[var(--cg-hi)] hover:brightness-110'
+        : variant === 'ghost'
+          ? 'text-[var(--cg-mu)] hover:text-[var(--cg-fg)] hover:bg-[var(--cg-bg)]'
+          : 'border border-[var(--cg-bd)] bg-[var(--cg-bg2)] text-[var(--cg-fg)] hover:border-[var(--cg-ac)]/60';
 
   return (
     <button
       {...props}
-      className={`inline-flex items-center justify-center gap-1.5 font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all disabled:opacity-50 ${sizeCls} ${variantCls} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 font-semibold rounded-[var(--cg-radius)] whitespace-nowrap shrink-0 transition-colors disabled:opacity-50 ${sizeCls} ${variantCls} ${className}`}
     >
       {children}
     </button>
@@ -133,7 +135,7 @@ export function Card({
 }) {
   return (
     <div
-      className={`rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] shadow-xs ${className}`}
+      className={`rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] ${className}`}
     >
       {children}
     </div>
@@ -150,13 +152,13 @@ export function PageHeader({
   actions?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-5 flex flex-wrap items-center justify-between gap-4 shadow-xs">
+    <div className="rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-5 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-xl sm:text-2xl font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
+        <h1 className="text-xl sm:text-2xl font-display font-semibold text-[var(--cg-fg)]">
           {title}
         </h1>
         {subtitle && (
-          <p className="mt-1 text-xs sm:text-sm text-[#5A6786] dark:text-[#96A7CC] max-w-3xl">
+          <p className="mt-1 text-xs sm:text-sm text-[var(--cg-mu)] max-w-3xl">
             {subtitle}
           </p>
         )}
@@ -167,7 +169,7 @@ export function PageHeader({
 }
 
 export function ErrorState({
-  title = 'Unable to load workspace data',
+  title,
   message,
   onRetry,
 }: {
@@ -175,18 +177,21 @@ export function ErrorState({
   message: string;
   onRetry?: () => void;
 }) {
+  const { t } = useTranslation();
   return (
-    <div className="rounded-xl border border-[#E5484D]/35 bg-[#E5484D]/8 dark:bg-[#E5484D]/12 p-6 flex flex-wrap items-center justify-between gap-4">
+    <div className="rounded-[var(--cg-radius)] border border-[var(--cg-hi)]/40 bg-[var(--cg-hib)] p-6 flex flex-wrap items-center justify-between gap-4">
       <div className="flex items-start gap-3">
-        <AlertCircle className="w-5 h-5 text-[#E5484D] dark:text-[#F87171] shrink-0 mt-0.5" />
+        <AlertCircle className="w-5 h-5 text-[var(--cg-hi)] shrink-0 mt-0.5" />
         <div>
-          <h3 className="text-sm font-semibold text-[#0B1230] dark:text-[#F1F5FD]">{title}</h3>
-          <p className="mt-1 text-xs text-[#E5484D] dark:text-[#F87171]">{message}</p>
+          <h3 className="text-sm font-semibold text-[var(--cg-fg)]">
+            {title || t('common.errorTitle')}
+          </h3>
+          <p className="mt-1 text-xs text-[var(--cg-hi)]">{message}</p>
         </div>
       </div>
       {onRetry && (
         <Button variant="secondary" size="sm" onClick={onRetry}>
-          Retry
+          {t('common.retry')}
         </Button>
       )}
     </div>
@@ -197,7 +202,7 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = 'Confirm',
+  confirmLabel,
   destructive = false,
   onConfirm,
   onCancel,
@@ -210,6 +215,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -232,7 +238,7 @@ export function ConfirmDialog({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reduced ? 0 : 0.16 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1230]/65 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) onCancel();
           }}
@@ -242,35 +248,35 @@ export function ConfirmDialog({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6 }}
             transition={{ duration: reduced ? 0 : 0.18 }}
-            className="w-full max-w-md rounded-xl border border-[#E2E8F4] dark:border-[#1E2A4A] bg-white dark:bg-[#0F1738] p-6 shadow-2xl"
+            className="w-full max-w-md rounded-[var(--cg-radius)] border border-[var(--cg-bd)] bg-[var(--cg-bg2)] p-6 shadow-2xl"
           >
             <h3
               id="confirm-dialog-title"
-              className="text-base font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]"
+              className="text-base font-display font-semibold text-[var(--cg-fg)]"
             >
               {title}
             </h3>
-            <p className="mt-2 text-sm text-[#5A6786] dark:text-[#96A7CC] leading-relaxed">
+            <p className="mt-2 text-sm text-[var(--cg-mu)] leading-relaxed">
               {description}
             </p>
             <div className="mt-6 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={onCancel}
-                className="px-4 py-2 text-sm font-medium rounded-lg border border-[#E2E8F4] dark:border-[#1E2A4A] text-[#0B1230] dark:text-[#F1F5FD] hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] whitespace-nowrap transition-colors"
+                className="px-4 py-2 text-sm font-medium rounded-[var(--cg-radius)] border border-[var(--cg-bd)] text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] whitespace-nowrap transition-colors"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={onConfirm}
-                className={`px-4 py-2 text-sm font-semibold rounded-lg text-white whitespace-nowrap transition-all ${
+                className={`px-4 py-2 text-sm font-semibold rounded-[var(--cg-radius)] whitespace-nowrap transition-colors ${
                   destructive
-                    ? 'bg-[#E5484D] hover:bg-[#D1383D]'
-                    : 'bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105'
+                    ? 'bg-[var(--cg-hi)] text-[#1A1710] hover:brightness-105'
+                    : 'bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105'
                 }`}
               >
-                {confirmLabel}
+                {confirmLabel || t('common.confirm')}
               </button>
             </div>
           </motion.div>
@@ -293,6 +299,8 @@ export function SlideOverDrawer({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const { t, i18n } = useTranslation();
+  const isRtl = isRtlLanguage(i18n.language);
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -314,22 +322,22 @@ export function SlideOverDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: reduced ? 0 : 0.16 }}
             onClick={onClose}
-            className="fixed inset-0 bg-[#0B1230]/55 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-black/65 backdrop-blur-[2px]"
           />
           <motion.aside
-            initial={reduced ? { opacity: 1 } : { x: '100%' }}
+            initial={reduced ? { opacity: 1 } : { x: isRtl ? '-100%' : '100%' }}
             animate={{ x: 0 }}
-            exit={reduced ? { opacity: 0 } : { x: '100%' }}
+            exit={reduced ? { opacity: 0 } : { x: isRtl ? '-100%' : '100%' }}
             transition={{ duration: reduced ? 0 : 0.22, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 w-full max-w-2xl bg-white dark:bg-[#0F1738] border-l border-[#E2E8F4] dark:border-[#1E2A4A] flex flex-col h-full shadow-2xl"
+            className="relative z-10 w-full max-w-2xl bg-[var(--cg-bg2)] border-s border-[var(--cg-bd)] flex flex-col h-full shadow-2xl"
           >
-            <div className="px-6 py-4 border-b border-[#E2E8F4] dark:border-[#1E2A4A] flex items-start justify-between gap-4 shrink-0">
+            <div className="px-6 py-4 border-b border-[var(--cg-bd)] flex items-start justify-between gap-4 shrink-0">
               <div className="min-w-0">
-                <h2 className="text-xl font-display font-bold text-[#0B1230] dark:text-[#F1F5FD] truncate">
+                <h2 className="text-xl font-display font-semibold text-[var(--cg-fg)] truncate">
                   {title}
                 </h2>
                 {subtitle && (
-                  <p className="text-xs text-[#5A6786] dark:text-[#96A7CC] mt-0.5 truncate">
+                  <p className="text-xs text-[var(--cg-mu)] mt-0.5 truncate">
                     {subtitle}
                   </p>
                 )}
@@ -337,8 +345,8 @@ export function SlideOverDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="p-2 rounded-lg text-[#5A6786] hover:text-[#0B1230] dark:text-[#96A7CC] dark:hover:text-white hover:bg-[#F5F7FC] dark:hover:bg-[#15204B] shrink-0"
-                aria-label="Close detail panel"
+                className="p-2 rounded-[var(--cg-radius)] text-[var(--cg-mu)] hover:text-[var(--cg-fg)] hover:bg-[var(--cg-bg)] shrink-0"
+                aria-label={t('common.close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -365,21 +373,21 @@ export function EmptyState({
   onAction?: () => void;
 }) {
   return (
-    <div className="border border-[#E2E8F4] dark:border-[#1E2A4A] rounded-xl bg-white dark:bg-[#0F1738] p-10 text-center">
-      <div className="mx-auto w-12 h-12 rounded-xl bg-[#246BFD]/10 dark:bg-[#246BFD]/20 border border-[#246BFD]/20 dark:border-[#246BFD]/30 flex items-center justify-center text-[#246BFD] dark:text-[#19D5E8]">
+    <div className="border border-[var(--cg-bd)] rounded-[var(--cg-radius)] bg-[var(--cg-bg2)] p-10 text-center">
+      <div className="mx-auto w-11 h-11 rounded-[var(--cg-radius)] bg-[var(--cg-bg)] border border-[var(--cg-bd)] flex items-center justify-center text-[var(--cg-ac)]">
         <Icon className="w-5 h-5" />
       </div>
-      <h3 className="mt-4 text-base font-display font-bold text-[#0B1230] dark:text-[#F1F5FD]">
+      <h3 className="mt-4 text-base font-display font-semibold text-[var(--cg-fg)]">
         {title}
       </h3>
-      <p className="mt-1.5 text-sm text-[#5A6786] dark:text-[#96A7CC] max-w-md mx-auto">
+      <p className="mt-1.5 text-sm text-[var(--cg-mu)] max-w-md mx-auto">
         {description}
       </p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="mt-5 px-4 py-2 text-sm font-semibold rounded-lg bg-gradient-to-r from-[#246BFD] to-[#19D5E8] hover:brightness-105 text-white whitespace-nowrap transition-all shadow-xs"
+          className="mt-5 px-4 py-2 text-sm font-semibold rounded-[var(--cg-radius)] bg-[var(--cg-ac)] text-[var(--cg-acfg)] hover:brightness-105 whitespace-nowrap transition-colors"
         >
           {actionLabel}
         </button>
@@ -390,12 +398,12 @@ export function EmptyState({
 
 export function TableSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="border border-[#E2E8F4] dark:border-[#1E2A4A] rounded-xl bg-white dark:bg-[#0F1738] divide-y divide-[#E2E8F4] dark:divide-[#1E2A4A] animate-pulse">
+    <div className="border border-[var(--cg-bd)] rounded-[var(--cg-radius)] bg-[var(--cg-bg2)] divide-y divide-[var(--cg-bd)] animate-pulse">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="px-5 py-4 flex items-center justify-between gap-4">
-          <div className="h-4 w-48 bg-[#E2E8F4] dark:bg-[#1E2A4A] rounded" />
-          <div className="h-4 w-28 bg-[#EDF1FA] dark:bg-[#15204B] rounded" />
-          <div className="h-4 w-20 bg-[#EDF1FA] dark:bg-[#15204B] rounded" />
+          <div className="h-4 w-48 bg-[var(--cg-bd)] rounded" />
+          <div className="h-4 w-28 bg-[var(--cg-bg)] rounded" />
+          <div className="h-4 w-20 bg-[var(--cg-bg)] rounded" />
         </div>
       ))}
     </div>
@@ -403,51 +411,54 @@ export function TableSkeleton({ rows = 5 }: { rows?: number }) {
 }
 
 export function SeverityText({ severity }: { severity: RiskSeverity }) {
+  const { t } = useTranslation();
   const styles: Record<RiskSeverity, { cls: string; Icon: React.ComponentType<{ className?: string }> }> = {
-    CRITICAL: { cls: 'text-[#E5484D] dark:text-[#F87171] font-semibold', Icon: ShieldAlert },
-    HIGH: { cls: 'text-[#F97316] dark:text-[#FB923C] font-semibold', Icon: AlertTriangle },
-    MEDIUM: { cls: 'text-[#C4820A] dark:text-[#FBBF24] font-semibold', Icon: AlertCircle },
-    LOW: { cls: 'text-[#13A878] dark:text-[#34D399] font-medium', Icon: CheckCircle2 },
-    INFORMATIONAL: { cls: 'text-[#3B82F6] dark:text-[#60A5FA] font-medium', Icon: Info },
+    CRITICAL: { cls: 'text-[var(--cg-hi)] font-semibold', Icon: ShieldAlert },
+    HIGH: { cls: 'text-[var(--cg-hi)] font-semibold', Icon: AlertTriangle },
+    MEDIUM: { cls: 'text-[var(--cg-md)] font-semibold', Icon: AlertCircle },
+    LOW: { cls: 'text-[var(--cg-lo)] font-medium', Icon: CheckCircle2 },
+    INFORMATIONAL: { cls: 'text-[var(--cg-mu)] font-medium', Icon: Info },
   };
   const { cls, Icon } = styles[severity];
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-mono tracking-wide whitespace-nowrap ${cls}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" />
-      <span>{severity}</span>
+      <span>{translateSeverity(severity, t)}</span>
     </span>
   );
 }
 
 export function VerificationText({ status }: { status: VerificationStatus }) {
+  const { t } = useTranslation();
   const styles: Record<VerificationStatus, { cls: string; Icon: React.ComponentType<{ className?: string }> }> = {
-    FULL_AGREEMENT: { cls: 'text-[#13A878] dark:text-[#34D399]', Icon: ShieldCheck },
-    PARTIAL_AGREEMENT: { cls: 'text-[#C4820A] dark:text-[#FBBF24]', Icon: AlertCircle },
-    DISAGREEMENT: { cls: 'text-[#E5484D] dark:text-[#F87171]', Icon: ShieldAlert },
-    EVIDENCE_MISMATCH: { cls: 'text-[#F97316] dark:text-[#FB923C]', Icon: AlertTriangle },
-    UNVERIFIABLE: { cls: 'text-[#5A6786] dark:text-[#96A7CC]', Icon: HelpCircle },
-    UNVERIFIED_UNIQUE: { cls: 'text-[#7957FF] dark:text-[#A78BFA]', Icon: Info },
-    UNSUPPORTED: { cls: 'text-[#E5484D] dark:text-[#F87171]', Icon: AlertTriangle },
-    PRIMARY_ONLY: { cls: 'text-[#246BFD] dark:text-[#19D5E8]', Icon: Info },
+    FULL_AGREEMENT: { cls: 'text-[var(--cg-lo)]', Icon: ShieldCheck },
+    PARTIAL_AGREEMENT: { cls: 'text-[var(--cg-md)]', Icon: AlertCircle },
+    DISAGREEMENT: { cls: 'text-[var(--cg-hi)]', Icon: ShieldAlert },
+    EVIDENCE_MISMATCH: { cls: 'text-[var(--cg-hi)]', Icon: AlertTriangle },
+    UNVERIFIABLE: { cls: 'text-[var(--cg-mu)]', Icon: HelpCircle },
+    UNVERIFIED_UNIQUE: { cls: 'text-[var(--cg-ac)]', Icon: Info },
+    UNSUPPORTED: { cls: 'text-[var(--cg-hi)]', Icon: AlertTriangle },
+    PRIMARY_ONLY: { cls: 'text-[var(--cg-ac)]', Icon: Info },
   };
   const { cls, Icon } = styles[status];
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-mono whitespace-nowrap ${cls}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" />
-      <span>{status.replace(/_/g, ' ')}</span>
+      <span>{translateVerificationStatus(status, t)}</span>
     </span>
   );
 }
 
 export function RiskBandBadge({ band }: { band: string | null | undefined }) {
+  const { t } = useTranslation();
   if (!band) {
-    return <span className="text-xs text-[#5A6786] dark:text-[#96A7CC]">Not analyzed</span>;
+    return <span className="text-xs text-[var(--cg-mu)]">{t('severities.UNSCORED')}</span>;
   }
   const normalized = band.toUpperCase();
   if (normalized === 'NOT_EVALUATED' || normalized === 'NOT EVALUATED' || normalized === 'UNAVAILABLE') {
     return (
-      <span className="text-xs font-mono font-semibold text-[#5A6786] dark:text-[#96A7CC] whitespace-nowrap">
-        NOT EVALUATED
+      <span className="text-xs font-mono font-semibold text-[var(--cg-mu)] whitespace-nowrap">
+        {t('severities.UNSCORED')}
       </span>
     );
   }
@@ -458,8 +469,8 @@ export function RiskBandBadge({ band }: { band: string | null | undefined }) {
   if (normalized === 'MEDIUM') return <SeverityText severity="MEDIUM" />;
   if (normalized === 'LOW') return <SeverityText severity="LOW" />;
   return (
-    <span className="text-xs font-mono text-[#5A6786] dark:text-[#96A7CC] whitespace-nowrap">
-      {normalized.replace(/_/g, ' ')}
+    <span className="text-xs font-mono text-[var(--cg-mu)] whitespace-nowrap">
+      {translateSeverity(normalized, t)}
     </span>
   );
 }

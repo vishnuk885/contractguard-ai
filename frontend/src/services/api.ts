@@ -20,7 +20,7 @@ export class ApiError extends Error {
   constructor(message: string, status: number, data?: any) {
     super(message);
     this.status = status;
-    this.code = data?.code;
+    this.code = data?.errorCode || data?.code;
     this.requiresHumanConfirmation = data?.requiresHumanConfirmation;
     this.data = data;
   }
@@ -247,4 +247,104 @@ export async function streamApiEvents<T = any>(
 
   return terminalEvent ?? lastEvent;
 }
+
+export interface UsageQueryFilters {
+  scope?: 'organization' | 'user' | 'contract' | 'workspace';
+  contractId?: string;
+  range?: '7d' | '30d' | '90d' | 'all' | 'custom';
+  from?: string;
+  to?: string;
+  provider?: string;
+  model?: string;
+  usageCategory?: string;
+  status?: string;
+  search?: string;
+  includeEvaluations?: boolean;
+  page?: number;
+  limit?: number;
+}
+
+export function buildUsageQueryString(filters: UsageQueryFilters = {}): string {
+  const qs = new URLSearchParams();
+  if (filters.scope) qs.set('scope', filters.scope);
+  if (filters.contractId) qs.set('contractId', filters.contractId);
+  if (filters.range) qs.set('range', filters.range);
+  if (filters.from) qs.set('from', filters.from);
+  if (filters.to) qs.set('to', filters.to);
+  if (filters.provider && filters.provider !== 'all') qs.set('provider', filters.provider);
+  if (filters.model && filters.model !== 'all') qs.set('model', filters.model);
+  if (filters.usageCategory && filters.usageCategory !== 'all') {
+    qs.set('usageCategory', filters.usageCategory);
+  }
+  if (filters.status && filters.status !== 'all') qs.set('status', filters.status);
+  if (filters.search && filters.search.trim()) qs.set('search', filters.search.trim());
+  if (filters.includeEvaluations) qs.set('includeEvaluations', 'true');
+  if (filters.page) qs.set('page', String(filters.page));
+  if (filters.limit) qs.set('limit', String(filters.limit));
+  const str = qs.toString();
+  return str ? `?${str}` : '';
+}
+
+export function getUsageAnalytics<T = any>(filters: UsageQueryFilters = {}) {
+  return apiRequest<T>(`/usage${buildUsageQueryString(filters)}`);
+}
+
+export function getContractUsage<T = any>(contractId: string, filters: UsageQueryFilters = {}) {
+  return apiRequest<T>(`/usage/contracts/${contractId}${buildUsageQueryString(filters)}`);
+}
+
+export function buildUsageExportUrl(format: 'csv' | 'json', filters: UsageQueryFilters = {}): string {
+  const qs = new URLSearchParams(buildUsageQueryString(filters).replace(/^\?/, ''));
+  qs.set('format', format);
+  return `/usage/export?${qs.toString()}`;
+}
+
+export function verifyEmail(payload: { email?: string; token: string }) {
+  return apiRequest<{ ok: boolean; user: any; messageCode?: string }>('/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function resendVerification(payload: { email?: string } = {}) {
+  return apiRequest<{ ok: boolean; messageCode?: string; testVerificationToken?: string }>(
+    '/auth/resend-verification',
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function updateContractTags(contractId: string, tags: string[]) {
+  return apiRequest<{ contract: any }>(`/contracts/${contractId}/tags`, {
+    method: 'PATCH',
+    body: JSON.stringify({ tags }),
+  });
+}
+
+export function archiveContract(contractId: string) {
+  return apiRequest<{ contract: any }>(`/contracts/${contractId}/archive`, {
+    method: 'POST',
+  });
+}
+
+export function restoreContract(contractId: string) {
+  return apiRequest<{ contract: any }>(`/contracts/${contractId}/restore`, {
+    method: 'POST',
+  });
+}
+
+export function compareContracts<T = any>(payload: {
+  contractIdA: string;
+  contractIdB: string;
+  versionA?: number;
+  versionB?: number;
+}) {
+  return apiRequest<{ comparison: T }>('/contracts/compare', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
 
